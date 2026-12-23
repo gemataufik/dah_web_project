@@ -1,0 +1,190 @@
+/* ===== Dasar ===== */
+.stApp {background: #0a0c12; color: #eef0f6;}
+header[data-testid="stHeader"] {background: transparent; z-index: 999992; pointer-events: none;}
+[data-testid="stToolbarActions"], [data-testid="stAppDeployButton"], [data-testid="stDecoration"], #MainMenu {display: none;}
+.block-container {padding: 2.5rem 1.8rem 2rem;}
+h3 {font-size: 1.9rem !important; font-weight: 800 !important; letter-spacing: -.03em;}
+.stApp:has([data-testid="stExpandSidebarButton"]) h3 {padding-left: 48px;}
+
+/* ===== Navbar atas ===== */
+.st-key-topnav {position: fixed; top: 0; left: 0; right: 0; height: 64px; z-index: 999991; padding: 0 28px;
+  display: flex; flex-direction: column; justify-content: center; gap: 0; background: rgba(10,12,18,.72); backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(255,255,255,.07);}
+.st-key-topnav > div {width: 100%; margin: 0;}
+.st-key-topnav [data-testid="stHorizontalBlock"] {align-items: center;}
+.st-key-topnav .brand {display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.1rem; letter-spacing: -.02em; white-space: nowrap; transform: translateY(-4px);}
+.st-key-topnav .brand img {display: block; height: 32px; width: 32px;}
+.st-key-topnav [data-testid="stMarkdownContainer"]:has(.brand) p {margin: 0 !important; line-height: 1;}
+.st-key-topnav {z-index: 1000000;} /* ← BARU: pastikan navbar di atas header sehingga hover terbaca */
+
+/* Posisi menu dekat Logout */
+.st-key-topnav {
+  position: fixed;
+}
+
+.st-key-navmenu {
+  position: absolute;
+  right: 200px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1000002;
+  pointer-events: auto;
+}
+
+.st-key-navmenu,
+.st-key-navmenu * {
+  pointer-events: auto !important;
+}
+
+
+/* Menu di tengah: grup pil */
+.st-key-navmenu [data-testid="stHorizontalBlock"] {width: fit-content; margin: 0 0 0 auto;  gap: 4px !important; flex-wrap: nowrap;
+  padding: 4px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09); border-radius: 99px;
+  box-shadow: 0 8px 24px -12px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.05);}
+.st-key-navmenu [data-testid="stColumn"] {flex: 0 0 auto !important; width: auto !important; min-width: 0 !important;}
+.st-key-navmenu [data-testid="stElementContainer"] {width: auto !important;}
+.st-key-navmenu a[data-testid="stPageLink-NavLink"] {justify-content: center; gap: .45rem; border-radius: 99px; padding: 8px 18px; background: transparent; transition: background .2s, box-shadow .2s;}
+.st-key-navmenu a[data-testid="stPageLink-NavLink"], .st-key-navmenu a[data-testid="stPageLink-NavLink"] * {color: #b4bbd0 !important; opacity: 1 !important; white-space: nowrap; font-size: .88rem; font-weight: 500;}
+.st-key-navmenu a[data-testid="stPageLink-NavLink"]:hover * {color: #fff !important;}
+/* ← DIUBAH: biru hanya saat hover */
+.st-key-navmenu a[data-testid="stPageLink-NavLink"]:hover, .st-key-navmenu a[data-testid="stPageLink-NavLink"][aria-current="page"]:hover, .st-key-navmenu a[data-testid="stPageLink-NavLink"][href=""]:hover {background-color: #4f8cff !important; background-image: linear-gradient(135deg, #6d6afc, #4f8cff) !important; box-shadow: 0 4px 14px rgba(109,106,252,.4) !important;}
+.st-key-navmenu a[data-testid="stPageLink-NavLink"][aria-current="page"] *, .st-key-navmenu a[data-testid="stPageLink-NavLink"][href=""] * {color: #fff !important; font-weight: 600;}
+
+/* Logout di pojok kanan */
+.st-key-logout, .st-key-logout [data-testid="stButton"] {display: flex; justify-content: flex-end; width: 100%;}
+.st-key-logout button {width: fit-content !important; min-height: 0; padding: 8px 18px !important;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  background: rgba(255,90,110,.08); border: 1px solid rgba(255,120,140,.35); border-radius: 99px;
+  transition: background .2s, border-color .2s;}
+.st-key-logout button * {margin: 0 !important; padding: 0 !important; line-height: 1.2;}
+.st-key-logout button, .st-key-logout button * {color: #ff9aa8 !important; font-size: .88rem; font-weight: 500; white-space: nowrap;}
+.st-key-logout button:hover {background: rgba(255,90,110,.18); border-color: rgba(255,120,140,.6);}
+.st-key-logout button:hover * {color: #ffc2cb !important;}
+
+/* ===== Sidebar ===== */
+section[data-testid="stSidebar"] {top: 64px; background: #15151c; border-right: 1px solid #101011;}
+/* Batas lebar tarikan hanya saat sidebar terbuka (jangan saat ditutup, agar halaman utama kembali penuh) */
+section[data-testid="stSidebar"][data-collapsed="false"] {min-width: 280px !important; max-width: 480px !important;}
+[data-testid="stSidebarHeader"] {height: 2.6rem; padding: .4rem .8rem 0; margin-bottom: 0; justify-content: flex-end;}
+[data-testid="stSidebarCollapseButton"] {visibility: visible; opacity: 1 !important;}
+[data-testid="stSidebarCollapseButton"] button {background: #141619; border: 1px solid rgba(109,106,252,.6); border-radius: 8px;}
+[data-testid="stExpandSidebarButton"] {position: fixed; top: 72px; left: 12px; z-index: 999993; pointer-events: auto;
+  width: 2.4rem; height: 2.4rem; background: #141824; border: 2px solid #fff; border-radius: 8px;}
+[data-testid="stSidebarCollapseButton"] *, [data-testid="stExpandSidebarButton"] * {color: #fff !important; fill: #fff !important; stroke: #fff !important;}
+section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p, .side-label {color: #737a8f; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;}
+.side-label {margin: 6px 0 4px;}
+section[data-testid="stSidebar"] [data-baseweb="select"] > div, section[data-testid="stSidebar"] [data-baseweb="input"] {background-color: #141824; border-color: rgba(255,255,255,.07); border-radius: 10px;}
+section[data-testid="stSidebar"] [data-baseweb="input"] input {background: transparent;}
+section[data-testid="stSidebar"] [data-testid="stPopover"] button {background: #141824; border: 1px solid rgba(109,106,252,.6) !important; border-radius: 10px; min-height: 2.6rem;}
+section[data-testid="stSidebar"] [data-testid="stPopover"] button * {color: #eef0f6 !important; fill: #eef0f6 !important; opacity: 1 !important; font-weight: 600;}
+section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] {background: rgba(109,106,252,.05); border: 1px dashed rgba(109,106,252,.4); border-radius: 10px;}
+section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] * {color: #d5d9e8 !important; opacity: 1 !important; font-size: .78rem !important;}
+section[data-testid="stSidebar"] [data-testid="stDownloadButton"] button, section[data-testid="stSidebar"] [data-testid="stButton"] button {background: #141824; color: #eef0f6; border: 1px solid rgba(109,106,252,.6); border-radius: 10px; font-weight: 600;}
+section[data-testid="stSidebar"] [data-testid="stDownloadButton"] button:hover, section[data-testid="stSidebar"] [data-testid="stButton"] button:hover {background: linear-gradient(135deg, #6d6afc, #4f8cff); color: #fff; border-color: transparent;}
+span[data-baseweb="tag"] {background-color: rgba(109,106,252,.18) !important; border-radius: 7px;}
+span[data-baseweb="tag"] * {color: #c9c8ff !important; fill: #c9c8ff !important;}
+section[data-testid="stSidebar"] hr {border-color: #313134 !important;}
+[data-testid="stSidebarResizeHandle"] {background-image: linear-gradient(to right, transparent 15%, #313134 80%, #101011 80%, transparent 10%) !important;}
+
+
+/* ===== Radio jadi tombol segmen ===== */
+[data-testid="stRadio"] [role="radiogroup"] {gap: 4px; background: #141824; border: 1px solid rgba(255,255,255,.07); border-radius: 12px; padding: 4px; width: 100%;}
+[data-testid="stRadio"] [role="radiogroup"] label {flex: 1 1 0; justify-content: center; margin: 0; padding: 6px 10px; border-radius: 9px; cursor: pointer; transition: background .2s;}
+[data-testid="stRadio"] [role="radiogroup"] label > div > div:first-child:not(:has(p)) {display: none;}
+[data-testid="stRadio"] [role="radiogroup"] label:hover {background: rgba(255,255,255,.05);}
+[data-testid="stRadio"] [role="radiogroup"] label p {font-size: .82rem; white-space: nowrap; color: #9aa1b4;}
+[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {background: linear-gradient(135deg, #6d6afc, #4f8cff); box-shadow: 0 4px 14px rgba(109,106,252,.35);}
+[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p {color: #fff; font-weight: 600;}
+section[data-testid="stSidebar"] [data-testid="stElementContainer"]:has([data-testid="stRadio"]), section[data-testid="stSidebar"] [data-testid="stRadio"], section[data-testid="stSidebar"] [data-testid="stRadio"] > div {width: 100% !important;}
+section[data-testid="stSidebar"] [role="radiogroup"] > * {flex: 1 1 0; display: flex; justify-content: center;}
+section[data-testid="stSidebar"] [role="radiogroup"] label > div {justify-content: center; width: 100%; text-align: center;}
+
+/* ===== Kartu grafik ===== */
+[class*="st-key-card_"] {background: rgba(18,21,31,.85); border: 1px solid rgba(255,255,255,.07); border-radius: 20px; padding: 22px 24px 24px; box-shadow: 0 20px 40px -20px rgba(0,0,0,.6);}
+[class*="st-key-card_"] [data-testid="stColumn"]:has(center) {background: rgba(255,255,255,.02); border: 1px solid rgba(255,255,255,.05); border-radius: 14px; padding: 12px 12px 8px;}
+[class*="st-key-card_"] center {text-align: left; padding: 0 4px 4px; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #737a8f;}
+[class*="st-key-mode_"], [class*="st-key-mode_"] [data-testid="stRadio"], [class*="st-key-mode_"] [data-testid="stRadio"] > div {width: 100% !important;}
+[class*="st-key-mode_"] [role="radiogroup"] {background: transparent; border: none; padding: 0; justify-content: flex-end;}
+[class*="st-key-mode_"] [role="radiogroup"] label {flex: 0 0 auto; border: 1px solid rgba(255,255,255,.08); padding: 4px 14px;}
+[class*="st-key-mode_"] [role="radiogroup"] label:has(input:checked) {border-color: transparent;}
+
+
+
+/* ===== Halaman login ===== */
+.st-key-loginbox {max-width: 420px; margin: 8vh auto 0; background: rgba(198, 200, 205, 0.85); border: 1px solid rgba(255,255,255,.07); border-radius: 20px; padding: 28px;}
+.st-key-loginbox h3 {padding-left: 0 !important;}
+
+
+.stApp:has(.st-key-loginbox) {
+  background:
+    linear-gradient(rgba(10,12,18,.15), rgba(10,12,18,.15)),
+    url("/app/static/background_login.jpg") center / 100% auto no-repeat fixed #0a0c12;
+}
+/* Tombol Login: transparan, menggelap saat hover */
+.st-key-loginbox [data-testid="stFormSubmitButton"] button {
+  background: rgba(255,255,255,.10) !important;
+  border: 1px solid rgba(255,255,255,.45) !important;
+  border-radius: 10px;
+  transition: background .2s, border-color .2s;
+}
+.st-key-loginbox [data-testid="stFormSubmitButton"] button,
+.st-key-loginbox [data-testid="stFormSubmitButton"] button * {
+  color: #fff !important;
+  font-weight: 500;
+}
+.st-key-loginbox [data-testid="stFormSubmitButton"] button:hover {
+  background: rgba(10,12,18,.45) !important;
+  border-color: rgba(255,255,255,.65) !important;
+}
+/* Sembunyikan sidebar sisa di halaman login (setelah logout) */
+.stApp:has(.st-key-loginbox) section[data-testid="stSidebar"],
+.stApp:has(.st-key-loginbox) [data-testid="stSidebarCollapseButton"],
+.stApp:has(.st-key-loginbox) [data-testid="stExpandSidebarButton"],
+.stApp:has(.st-key-loginbox) [data-testid="stSidebarCollapsedControl"] {display: none !important;}
+
+/* ===== Kotak pilihan gelap (selectbox, multiselect, tanggal) ===== */
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"],
+section[data-testid="stSidebar"] [data-testid="stMultiSelect"] [role="group"],
+section[data-testid="stSidebar"] [data-testid="stDateInputField"] {background: #141824 !important; border: 1px solid rgba(255,255,255,.09) !important; border-radius: 10px !important;}
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"] *,
+section[data-testid="stSidebar"] [data-testid="stMultiSelect"] [role="group"] input,
+section[data-testid="stSidebar"] [data-testid="stDateInputField"] * {color: #eef0f6 !important;}
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"] svg,
+section[data-testid="stSidebar"] [data-testid="stMultiSelect"] [role="group"] svg,
+section[data-testid="stSidebar"] [data-testid="stDateInputField"] svg {fill: #9aa1b4 !important; color: #9aa1b4 !important;}
+section[data-testid="stSidebar"] [data-testid="stDateInputField"] input {background: transparent !important;}
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"]:hover,
+section[data-testid="stSidebar"] [data-testid="stMultiSelect"] [role="group"]:hover,
+section[data-testid="stSidebar"] [data-testid="stDateInputField"]:hover {border-color: rgba(109,106,252,.6) !important;}
+
+/* daftar pilihan yang terbuka (muncul di luar sidebar) */
+[data-testid="stSelectboxVirtualDropdown"], [data-testid="stSelectboxVirtualDropdown"] ul {background: #141824 !important; border: 1px solid rgba(255,255,255,.09); border-radius: 10px;}
+[data-testid="stSelectboxVirtualDropdown"] *, [data-testid="stSelectboxVirtualDropdown"] li {color: #eef0f6 !important;}
+[data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover, [data-testid="stSelectboxVirtualDropdown"] li:hover, [data-testid="stSelectboxVirtualDropdown"] [aria-selected="true"] {background: rgba(109,106,252,.25) !important;}
+
+/* kalender tanggal */
+[data-testid="stDateInputCalendar"] {background: #141824 !important; border: 1px solid rgba(255,255,255,.09); border-radius: 12px;}
+[data-testid="stDateInputCalendar"] *:not([aria-selected="true"]):not([aria-selected="true"] *) {color: #eef0f6 !important;}
+[data-testid="stDateInputCalendar"] svg {fill: #9aa1b4 !important;}
+[data-testid="stDateInputCalendar"] [role="gridcell"]:hover, [data-testid="stDateInputCalendar"] button:hover {background: rgba(109,106,252,.25) !important;}
+/* Baris Mode: label + toggle berdampingan, lebar mengikuti isi */
+section[data-testid="stSidebar"] .st-key-mode_row [data-testid="stHorizontalBlock"] {gap: .6rem; align-items: center;}
+section[data-testid="stSidebar"] .st-key-mode_row [data-testid="stColumn"] {width: auto !important; min-width: 0 !important; flex: 0 0 auto !important;}
+/* Turunkan toggle agar sejajar vertikal dengan tulisan MODE (atur nilai translateY bila perlu) */
+section[data-testid="stSidebar"] .st-key-mode_row [data-testid="stCheckbox"] {margin: 0 !important; padding: 0 !important; min-height: 0 !important; transform: translateY(6px);}
+
+/* Halaman Admin: konten dibatasi jadi satu kotak di tengah (ubah max-width untuk lebar lain) */
+.st-key-admin_box {max-width: 560px; width: 100%; margin-left: auto; margin-right: auto;}
+
+/* ===== Halaman Admin: teks putih agar terbaca di latar gelap ===== */
+.st-key-admin_box, .st-key-admin_box h3, .st-key-admin_box h4,
+.st-key-admin_box [data-testid="stMarkdownContainer"] p,
+.st-key-admin_box [data-testid="stCaptionContainer"],
+.st-key-admin_box [data-testid="stWidgetLabel"] p,
+.st-key-admin_box [data-testid="stCheckbox"] label p,
+.st-key-admin_box [data-baseweb="tab"],
+.st-key-admin_box [data-baseweb="tab"] p {color: #fff !important;}
+/* Tombol di form Admin: transparan berbingkai putih, teks putih */
+.st-key-admin_box [data-testid="stFormSubmitButton"] button {background: rgba(255,255,255,.10) !important; border: 1px solid rgba(255,255,255,.45) !important; border-radius: 10px; transition: background .2s, border-color .2s;}
+.st-key-admin_box [data-testid="stFormSubmitButton"] button, .st-key-admin_box [data-testid="stFormSubmitButton"] button * {color: #fff !important; font-weight: 500;}
+.st-key-admin_box [data-testid="stFormSubmitButton"] button:hover {background: rgba(109,106,252,.35) !important; border-color: rgba(109,106,252,.85) !important;}

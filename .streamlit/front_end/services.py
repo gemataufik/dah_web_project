@@ -1,0 +1,60 @@
+"""Penghubung front end -> backend (+ cache). Front end hanya memanggil fungsi di sini."""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:  # agar `import backend` bisa dari folder front_end
+    sys.path.insert(0, str(ROOT))
+
+import streamlit as st  # noqa: E402
+
+from backend import auth as _auth  # noqa: E402
+from backend import bq as _bq  # noqa: E402
+from backend import config  # noqa: E402,F401
+from backend import data as _be  # noqa: E402
+
+META = _be.META
+check_login, is_demo = _auth.check_login, _auth.is_demo
+list_users, is_admin, add_user = _auth.list_users, _auth.is_admin, _auth.add_user
+set_password, change_own_password = _auth.set_password, _auth.change_own_password
+rename_user, delete_user = _auth.rename_user, _auth.delete_user
+users_file = _auth.secrets_path
+kpi_catalog, get_filters = _be.kpi_catalog, _be.get_filters
+
+
+def read_list(file):
+    """Baca CSV list; kembalikan None dan tampilkan pesan jika formatnya salah."""
+    try:
+        file.seek(0)
+        return _be.read_list(file)
+    except Exception as e:
+        st.error(f"CSV tidak terbaca: {e}")
+        return None
+
+
+@st.cache_data(ttl=600, show_spinner="Mengambil data...")
+def load_data(region, signal, period, site, start, end, cell_list=None, cluster=False, bands=(),
+              cluster_name=None):
+    return _be.load_data(region, signal, period, site, start, end, cell_list, cluster, bands,
+                         cluster_name)
+
+
+def export_data(signal, region, period, start, end, fname, progress=None, timings=None):
+    """Export Data dari BigQuery (tanpa cache: hasilnya bisa besar)."""
+    return _bq.export_data(signal, region, period, start, end, fname, progress, timings)
+
+
+def kpi_columns(df):
+    return [c for c in df.columns if c not in META]
+
+
+def logged_in():
+    return st.session_state.get("user") is not None
+
+
+def login(user):
+    st.session_state["user"] = user
+
+
+def logout():
+    st.session_state.pop("user", None)

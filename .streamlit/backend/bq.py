@@ -3,12 +3,16 @@
 Library Google di-import saat dipakai (bukan saat aplikasi start), jadi aplikasi tetap jalan
 walau library belum terpasang: pip install google-cloud-bigquery db-dtypes pyarrow
 """
+import re
 from pathlib import Path
 
 from backend import config
 
 _client = None
 _creds = None
+_KEY_SEP = "|"  # pemisah kunci gabungan "enodeb_id|local_cell_id"
+_MAX_LIST_KEYS = 200_000  # batas jumlah cell pada list (parameter query maks. ~10 MB)
+_EXCLUDE_COLUMNS = ("site_id",)  # kolom yang tidak ikut diexport
 _DATE_HINTS = ("date", "time", "tanggal", "waktu", "hour", "datetime")
 
 
@@ -84,12 +88,60 @@ def date_filter(col, ftype):
     raise ValueError(f"Tipe kolom tanggal {ftype} ({col}) belum didukung.")
 
 
-def _job_config(start, end):
+def _norm_header(h):
+    return re.sub(r"[\s_\-]+", "", str(h).strip().lower())
+
+
+def _norm_value(v):
+    v = str(v).strip()
+    return v[:-2] if re.fullmatch(r"\d+\.0", v) else v  # "12345.0" -> "12345"
+
+
+def read_join_keys(file):
+    """Baca CSV Base On List -> DataFrame (enodeb_id, local_cell_id) unik.
+
+    Kolom CSV: EnodeBID dan Cell ID (huruf besar/kecil & spasi tidak berpengaruh).
+    """
+    import pandas as pd
+    df = pd.read_csv(file, sep=None, engine="python", encoding="utf-8-sig", dtype=str)
+    cols = {_norm_header(c): c for c in df.columns}
+    missing = [name for name, key in (("EnodeBID", "enodebid"), ("Cell ID", "cellid")) if key not in cols]
+    if missing:
+        raise ValueError(f"CSV harus punya kolom {' dan '.join(missing)}. "
+                         f"Kolom yang terbaca: {', '.join(map(str, df.columns))}")
+    out = df[[cols["enodebid"], cols["cellid"]]].dropna()
+    out.columns = ["enodeb_id", "local_cell_id"]
+    out = out.apply(lambda c: c.map(_norm_value))
+    out = out[(out != "").all(axis=1)].drop_duplicates().reset_index(drop=True)
+    if out.empty:
+        raise ValueError("Tidak ada baris valid pada kolom EnodeBID dan Cell ID.")
+    if len(out) > _MAX_LIST_KEYS:
+        raise ValueError(f"List terlalu besar: {len(out):,} cell (batas {_MAX_LIST_KEYS:,}).")
+    return out
+
+
+def _key_strings(keys):
+    """DataFrame (enodeb_id, local_cell_id) -> list 'enodeb_id|local_cell_id'; None jika tanpa list."""
+    if keys is None:
+        return None
+    return (keys["enodeb_id"] + _KEY_SEP + keys["local_cell_id"]).tolist()
+
+
+def _from_where(table_id, where, with_list):
+    """FROM ... [INNER JOIN list] WHERE tanggal. Join pada (enodeb_id, local_cell_id) = (EnodeBID, Cell ID)."""
+    join = (f" JOIN UNNEST(@keys) AS k ON CONCAT(TRIM(t.enodeb_id), '{_KEY_SEP}', TRIM(t.local_cell_id)) = k"
+            if with_list else "")
+    return f"FROM `{table_id}` AS t{join} WHERE {where}"
+
+
+def _job_config(start, end, key_strings=None):
     from google.cloud import bigquery
-    return bigquery.QueryJobConfig(
-        query_parameters=[bigquery.ScalarQueryParameter("start", "DATE", start),
-                          bigquery.ScalarQueryParameter("end", "DATE", end)],
-        maximum_bytes_billed=config.BQ_MAX_BYTES_BILLED)
+    params = [bigquery.ScalarQueryParameter("start", "DATE", start),
+              bigquery.ScalarQueryParameter("end", "DATE", end)]
+    if key_strings is not None:
+        params.append(bigquery.ArrayQueryParameter("keys", "STRING", key_strings))
+    return bigquery.QueryJobConfig(query_parameters=params,
+                                   maximum_bytes_billed=config.BQ_MAX_BYTES_BILLED)
 
 
 def _target(signal, region, period):
@@ -100,11 +152,12 @@ def _target(signal, region, period):
     return c, table_id, date_filter(col, ftype)
 
 
-def count_rows(signal, region, period, start, end):
-    """Jumlah baris pada rentang tanggal (query ringan: hanya membaca kolom tanggal)."""
+def count_rows(signal, region, period, start, end, keys=None):
+    """Jumlah baris pada rentang tanggal (cadangan; jumlah baris biasanya diambil dari hasil query utama)."""
     c, table_id, where = _target(signal, region, period)
-    sql = f"SELECT COUNT(*) AS n FROM `{table_id}` WHERE {where}"
-    return int(next(iter(c.query(sql, job_config=_job_config(start, end)).result()))[0])
+    ks = _key_strings(keys)
+    sql = f"SELECT COUNT(*) AS n {_from_where(table_id, where, ks is not None)}"
+    return int(next(iter(c.query(sql, job_config=_job_config(start, end, ks)).result()))[0])
 
 
 def _storage_client():
@@ -231,12 +284,13 @@ def _export_once(rows, out_path, as_zip, n, progress, storage, tm):
         tm["ukuran CSV (MB)"] = out_path.stat().st_size / 1024 ** 2
 
 
-def export_data(signal, region, period, start, end, fname, progress=None, timings=None):
+def export_data(signal, region, period, start, end, fname, progress=None, timings=None, keys=None):
     """Ambil semua kolom pada rentang tanggal, ditulis bertahap ke file sementara (hemat memori).
 
     Jika baris > BQ_ZIP_ABOVE_ROWS hasilnya ZIP (satu CSV di dalamnya) yang dikompres sambil diunduh.
     progress(baris_selesai, total_baris) dipanggil tiap batch bila diberikan.
     timings (dict, opsional) diisi lama tiap tahap dalam detik + ukuran file dalam MB.
+    keys (DataFrame dari read_join_keys, opsional): hanya cell pada list (INNER JOIN enodeb_id & local_cell_id).
     Kembalikan (isi_file_bytes, nama_file, mime, jumlah_baris); jumlah_baris 0 jika kosong.
     ValueError jika baris melebihi BQ_MAX_EXPORT_ROWS.
     """
@@ -244,19 +298,22 @@ def export_data(signal, region, period, start, end, fname, progress=None, timing
     import time
 
     tm = timings if timings is not None else {}
+    c, table_id, where = _target(signal, region, period)
     t0 = time.perf_counter()
-    n = count_rows(signal, region, period, start, end)
-    tm["hitung baris"] = time.perf_counter() - t0
+    ks = _key_strings(keys)
+    exclude = f" EXCEPT ({', '.join(_EXCLUDE_COLUMNS)})" if _EXCLUDE_COLUMNS else ""
+    job = c.query(f"SELECT t.*{exclude} {_from_where(table_id, where, ks is not None)}",
+                  job_config=_job_config(start, end, ks))
+    rows = job.result(page_size=100_000)  # menunggu query selesai di server BigQuery
+    tm["query BigQuery"] = time.perf_counter() - t0
+    n = rows.total_rows  # jumlah baris sudah diketahui dari hasil query (tanpa query hitung terpisah)
+    if n is None:  # jaga-jaga
+        n = count_rows(signal, region, period, start, end, keys)
     if n == 0:
         return None, None, None, 0
     if n > config.BQ_MAX_EXPORT_ROWS:
         raise ValueError(f"Data terlalu besar: {n:,} baris (batas {config.BQ_MAX_EXPORT_ROWS:,}). "
                          f"Persempit Range date.")
-    c, table_id, where = _target(signal, region, period)
-    t0 = time.perf_counter()
-    job = c.query(f"SELECT * FROM `{table_id}` WHERE {where}", job_config=_job_config(start, end))
-    rows = job.result(page_size=100_000)  # menunggu query selesai di server BigQuery
-    tm["query BigQuery"] = time.perf_counter() - t0
     as_zip = n > config.BQ_ZIP_ABOVE_ROWS
     with tempfile.TemporaryDirectory() as tmp:
         out_path = Path(tmp) / f"{fname}.{'zip' if as_zip else 'csv'}"

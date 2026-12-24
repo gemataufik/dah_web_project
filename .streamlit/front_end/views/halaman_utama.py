@@ -14,7 +14,10 @@ with st.sidebar:
     signal = st.radio("Signal", cfg.SIGNALS, index=1, horizontal=True)
     region = st.radio("Region", cfg.REGIONS, horizontal=True)
     file = st.file_uploader("Base On List", type="csv")
-    cell_list = services.read_list(file) if file else None
+    cell_list = services.read_list(file, quiet=True) if file else None  # format lama (grafik data contoh)
+    join_keys = services.read_join_keys(file) if file else None  # EnodeBID & Cell ID untuk Export BigQuery
+    if join_keys is not None:
+        st.caption(f"{len(join_keys):,} cell terbaca (EnodeBID, Cell ID)")
 
     with st.container(key="mode_row"):  # lebar kolom diatur CSS (style.css) agar toggle dekat label
         lbl, tgl = st.columns(2, vertical_alignment="center")
@@ -56,15 +59,17 @@ with st.sidebar:
     dates = st.date_input("Range date", (date(2026, 12, 10), date(2026, 12, 17)))
     export_box = st.container()  # tempat tetap tombol Export (diisi di bagian bawah file)
 
-fname = f"kpi_{region}_{period}_{dates[0]}_{dates[1]}" if len(dates) == 2 else "kpi"
+fname = (f"kpi_{region}_{period}_{dates[0]}_{dates[1]}" if len(dates) == 2 else "kpi") \
+    + ("_list" if join_keys is not None else "")
 
 # ---------- Export Data (BigQuery; hanya bergantung pada Signal, Region, Period, Range date) ----------
 with export_box:
     st.divider()
     st.markdown('<div class="side-label">Export</div>', unsafe_allow_html=True)
-    can_export = signal == "4G" and len(dates) == 2
+    list_ok = file is None or join_keys is not None  # list yang gagal dibaca tidak boleh diabaikan diam-diam
+    can_export = signal == "4G" and len(dates) == 2 and list_ok
     if st.button("Export Data", width="stretch", disabled=not can_export,
-                 help="Tahap awal: hanya Signal 4G dan Range date yang sudah lengkap"):
+                 help="Syarat: Signal 4G, Range date lengkap, dan Base On List (jika ada) terbaca"):
         bar = st.progress(0.0, text="Menghitung jumlah baris...")
 
         def on_progress(done, total):
@@ -73,7 +78,7 @@ with export_box:
         timings = {}
         try:
             payload, out_name, mime, n_rows = services.export_data(signal, region, period, *dates,
-                                                                   fname, on_progress, timings)
+                                                                   fname, on_progress, timings, join_keys)
         except ValueError as e:  # mis. data terlalu besar / konfigurasi
             bar.empty()
             st.error(str(e))
@@ -83,7 +88,8 @@ with export_box:
         else:
             bar.empty()
             if n_rows == 0:
-                st.warning("Tidak ada data pada rentang tanggal ini.")
+                st.warning("Tidak ada data yang cocok dengan list pada rentang tanggal ini."
+                           if join_keys is not None else "Tidak ada data pada rentang tanggal ini.")
             else:
                 st.caption(f"{n_rows:,} baris")
                 with st.expander("Rincian waktu"):  # untuk mencari tahap yang paling lambat

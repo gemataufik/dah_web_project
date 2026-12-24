@@ -40,6 +40,6 @@ BQ_REGION_SERVER = {"JABO_1": 1, "JABO_2": 2, "JABO_3": 3}  # region -> nomor se
 BQ_TABLE_TEMPLATE = "{prefix}_{signal}_server_{server}_FIX"
 
 BQ_DATE_COLUMN = "day"  # kolom tanggal di semua tabel (None = deteksi otomatis)
-BQ_MAX_BYTES_BILLED = 20 * 1024 ** 3  # batas keamanan: query yang memproses > 20 GB akan ditolak BigQuery
-BQ_MAX_EXPORT_ROWS = 5_000_000  # tabel Hourly sangat besar: range tanggal yang menghasilkan lebih dari ini ditolak
+BQ_MAX_BYTES_BILLED = 5 * 1024 ** 3  # batas keamanan: query yang memproses > 20 GB akan ditolak BigQuery
+BQ_MAX_EXPORT_ROWS = 2_000_000  # tabel Hourly sangat besar: range tanggal yang menghasilkan lebih dari ini ditolak
 BQ_ZIP_ABOVE_ROWS = 200_000  # export dengan baris lebih dari ini dikirim sebagai ZIP (satu CSV di dalamnya)

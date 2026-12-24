@@ -22,13 +22,27 @@ users_file = _auth.secrets_path
 kpi_catalog, get_filters = _be.kpi_catalog, _be.get_filters
 
 
-def read_list(file):
-    """Baca CSV list; kembalikan None dan tampilkan pesan jika formatnya salah."""
+def read_list(file, quiet=False):
+    """Baca CSV list (format lama: cell, band, ...); None bila formatnya tidak cocok.
+
+    quiet=True: jangan tampilkan pesan error (dipakai saat list hanya untuk Export BigQuery).
+    """
     try:
         file.seek(0)
         return _be.read_list(file)
     except Exception as e:
-        st.error(f"CSV tidak terbaca: {e}")
+        if not quiet:
+            st.error(f"CSV tidak terbaca: {e}")
+        return None
+
+
+def read_join_keys(file):
+    """Baca kolom EnodeBID & Cell ID dari Base On List untuk INNER JOIN di BigQuery; None bila gagal."""
+    try:
+        file.seek(0)
+        return _bq.read_join_keys(file)
+    except Exception as e:
+        st.error(f"Base On List tidak terbaca: {e}")
         return None
 
 
@@ -39,9 +53,9 @@ def load_data(region, signal, period, site, start, end, cell_list=None, cluster=
                          cluster_name)
 
 
-def export_data(signal, region, period, start, end, fname, progress=None, timings=None):
+def export_data(signal, region, period, start, end, fname, progress=None, timings=None, keys=None):
     """Export Data dari BigQuery (tanpa cache: hasilnya bisa besar)."""
-    return _bq.export_data(signal, region, period, start, end, fname, progress, timings)
+    return _bq.export_data(signal, region, period, start, end, fname, progress, timings, keys)
 
 
 def kpi_columns(df):

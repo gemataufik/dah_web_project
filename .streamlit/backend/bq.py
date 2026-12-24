@@ -98,9 +98,10 @@ def _norm_value(v):
 
 
 def read_join_keys(file):
-    """Baca CSV Base On List -> DataFrame (enodeb_id, local_cell_id) unik.
+    """Baca CSV Base On List -> DataFrame (enodeb_id, local_cell_id[, cluster]) unik.
 
     Kolom CSV: EnodeBID dan Cell ID (huruf besar/kecil & spasi tidak berpengaruh).
+    Kolom Cluster (opsional) ikut dibaca; dipakai untuk period Hourly.
     """
     import pandas as pd
     df = pd.read_csv(file, sep=None, engine="python", encoding="utf-8-sig", dtype=str)
@@ -109,10 +110,16 @@ def read_join_keys(file):
     if missing:
         raise ValueError(f"CSV harus punya kolom {' dan '.join(missing)}. "
                          f"Kolom yang terbaca: {', '.join(map(str, df.columns))}")
-    out = df[[cols["enodebid"], cols["cellid"]]].dropna()
-    out.columns = ["enodeb_id", "local_cell_id"]
-    out = out.apply(lambda c: c.map(_norm_value))
-    out = out[(out != "").all(axis=1)].drop_duplicates().reset_index(drop=True)
+    has_cluster = "cluster" in cols  # kolom Cluster pada list bersifat opsional
+    pick = [cols["enodebid"], cols["cellid"]] + ([cols["cluster"]] if has_cluster else [])
+    out = df[pick].dropna(subset=pick[:2]).copy()
+    out.columns = ["enodeb_id", "local_cell_id"] + (["cluster"] if has_cluster else [])
+    for k in ("enodeb_id", "local_cell_id"):
+        out[k] = out[k].map(_norm_value)
+    if has_cluster:
+        out["cluster"] = out["cluster"].fillna("").astype(str).str.strip()
+    out = out[(out[["enodeb_id", "local_cell_id"]] != "").all(axis=1)]
+    out = out.drop_duplicates(["enodeb_id", "local_cell_id"]).reset_index(drop=True)
     if out.empty:
         raise ValueError("Tidak ada baris valid pada kolom EnodeBID dan Cell ID.")
     if len(out) > _MAX_LIST_KEYS:
@@ -127,34 +134,59 @@ def _key_strings(keys):
     return (keys["enodeb_id"] + _KEY_SEP + keys["local_cell_id"]).tolist()
 
 
-def _from_where(table_id, where, with_list):
+def _cluster_values(keys, period):
+    """Daftar cluster searah dengan _key_strings(keys). Hanya period Hourly & bila list punya kolom Cluster."""
+    if keys is None or period != "Hourly" or "cluster" not in keys.columns:
+        return None
+    return keys["cluster"].tolist()
+
+
+def _select_list(table, with_cluster):
+    """Daftar kolom SELECT sesuai urutan tabel. Bila with_cluster, kolom Cluster disisipkan SETELAH local_cell_id."""
+    names = [f.name for f in table.schema if f.name not in _EXCLUDE_COLUMNS]
+    label = "Cluster_list" if any(n.lower() == "cluster" for n in names) else "Cluster"  # hindari nama kembar
+    parts = []
+    for n in names:
+        parts.append(f"t.`{n}`")
+        if with_cluster and n == "local_cell_id":
+            parts.append(f"@clusters[OFFSET(i)] AS `{label}`")
+    if with_cluster and not any(p.startswith("@clusters") for p in parts):
+        parts.append(f"@clusters[OFFSET(i)] AS `{label}`")  # jaga-jaga bila local_cell_id tidak ditemukan
+    return ", ".join(parts)
+
+
+def _from_where(table_id, where, with_list, with_offset=False):
     """FROM ... [INNER JOIN list] WHERE tanggal. Join pada (enodeb_id, local_cell_id) = (EnodeBID, Cell ID)."""
-    join = (f" JOIN UNNEST(@keys) AS k ON CONCAT(TRIM(t.enodeb_id), '{_KEY_SEP}', TRIM(t.local_cell_id)) = k"
+    offset = " WITH OFFSET AS i" if with_offset else ""  # posisi baris list -> cluster yang sama
+    join = (f" JOIN UNNEST(@keys) AS k{offset} ON CONCAT(TRIM(t.enodeb_id), '{_KEY_SEP}', TRIM(t.local_cell_id)) = k"
             if with_list else "")
     return f"FROM `{table_id}` AS t{join} WHERE {where}"
 
 
-def _job_config(start, end, key_strings=None):
+def _job_config(start, end, key_strings=None, clusters=None):
     from google.cloud import bigquery
     params = [bigquery.ScalarQueryParameter("start", "DATE", start),
               bigquery.ScalarQueryParameter("end", "DATE", end)]
     if key_strings is not None:
         params.append(bigquery.ArrayQueryParameter("keys", "STRING", key_strings))
+    if clusters is not None:
+        params.append(bigquery.ArrayQueryParameter("clusters", "STRING", clusters))
     return bigquery.QueryJobConfig(query_parameters=params,
                                    maximum_bytes_billed=config.BQ_MAX_BYTES_BILLED)
 
 
 def _target(signal, region, period):
-    """(client, table_id, klausa WHERE tanggal) untuk satu tabel."""
+    """(client, table_id, klausa WHERE tanggal, tabel) untuk satu tabel."""
     c = client()
     table_id = full_table_id(signal, region, period)
-    col, ftype = find_date_column(c.get_table(table_id))
-    return c, table_id, date_filter(col, ftype)
+    table = c.get_table(table_id)
+    col, ftype = find_date_column(table)
+    return c, table_id, date_filter(col, ftype), table
 
 
 def count_rows(signal, region, period, start, end, keys=None):
     """Jumlah baris pada rentang tanggal (cadangan; jumlah baris biasanya diambil dari hasil query utama)."""
-    c, table_id, where = _target(signal, region, period)
+    c, table_id, where, _ = _target(signal, region, period)
     ks = _key_strings(keys)
     sql = f"SELECT COUNT(*) AS n {_from_where(table_id, where, ks is not None)}"
     return int(next(iter(c.query(sql, job_config=_job_config(start, end, ks)).result()))[0])
@@ -298,12 +330,14 @@ def export_data(signal, region, period, start, end, fname, progress=None, timing
     import time
 
     tm = timings if timings is not None else {}
-    c, table_id, where = _target(signal, region, period)
+    c, table_id, where, table = _target(signal, region, period)
     t0 = time.perf_counter()
     ks = _key_strings(keys)
+    clusters = _cluster_values(keys, period)  # hanya Hourly + list punya kolom Cluster
     exclude = f" EXCEPT ({', '.join(_EXCLUDE_COLUMNS)})" if _EXCLUDE_COLUMNS else ""
-    job = c.query(f"SELECT t.*{exclude} {_from_where(table_id, where, ks is not None)}",
-                  job_config=_job_config(start, end, ks))
+    select = _select_list(table, True) if clusters is not None else f"t.*{exclude}"
+    job = c.query(f"SELECT {select} {_from_where(table_id, where, ks is not None, clusters is not None)}",
+                  job_config=_job_config(start, end, ks, clusters))
     rows = job.result(page_size=100_000)  # menunggu query selesai di server BigQuery
     tm["query BigQuery"] = time.perf_counter() - t0
     n = rows.total_rows  # jumlah baris sudah diketahui dari hasil query (tanpa query hitung terpisah)

@@ -48,13 +48,17 @@ with st.sidebar:
                         site_opts = services.site_options(signal, region, period_now, join_keys)
                     elif site_opts is None:
                         site_opts = filters["sites"] if cell_list is not None else []
-                # buang pilihan lama yang tidak ada di daftar (mis. setelah list diganti)
-                st.session_state["site_pick"] = [s for s in st.session_state.get("site_pick", [])
-                                                 if s in site_opts]
+                # pilihan lama dibuang hanya saat Signal / Region / list diganti; site ketikan tetap dipertahankan
+                site_ctx = (signal, region, getattr(file, "file_id", None))
+                if st.session_state.get("site_ctx") != site_ctx:
+                    st.session_state["site_ctx"] = site_ctx
+                    st.session_state["site_pick"] = []
                 # form: memilih banyak site tidak memicu rerun satu per satu, hanya saat Terapkan
                 with st.form("site_form", border=False):
-                    site = tuple(st.multiselect("Site", site_opts, key="site_pick",
-                                                placeholder="Kosong = semua site"))
+                    site = st.multiselect("Site", site_opts, key="site_pick", accept_new_options=True,
+                                          placeholder="Pilih / ketik site_id (kosong = semua)")
+                    # rapikan ketikan manual (spasi, huruf kecil) dan buang yang dobel
+                    site = tuple(dict.fromkeys(s if s in site_opts else s.strip().upper() for s in site))
                     st.form_submit_button("Terapkan", width="stretch")
 
     period = st.radio("Period", cfg.PERIODS, horizontal=True, key="period")

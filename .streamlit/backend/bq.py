@@ -271,16 +271,25 @@ class _ZipSink:
         import zipfile
         try:
             with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
-                with z.open(member, "w", force_zip64=True) as out:
-                    while True:
-                        chunk = self._q.get()
-                        if chunk is None:
-                            return
-                        out.write(chunk)
+                while member is not None:
+                    name, member = member, None
+                    with z.open(name, "w", force_zip64=True) as out:
+                        while True:
+                            chunk = self._q.get()
+                            if chunk is None:
+                                return
+                            if isinstance(chunk, str):  # nama file CSV berikutnya
+                                member = chunk
+                                break
+                            out.write(chunk)
         except Exception as e:
             self._err = e
             while self._q.get() is not None:  # kosongkan antrian agar penulis tidak macet
                 pass
+
+    def next_file(self, name):
+        """Tutup CSV yang sedang ditulis, lanjut ke CSV baru di dalam ZIP yang sama."""
+        self._q.put(name)
 
     def write(self, data):
         if self._err:
@@ -309,18 +318,24 @@ class _ZipSink:
             raise self._err
 
 
-def _write_csv(rows, f, total, progress, storage):
-    """Tulis hasil query ke file biner f sebagai CSV, per batch (Arrow -> CSV, tanpa pandas)."""
+def _write_csv(rows, f, total, progress, storage, per_file=None, new_file=None):
+    """Tulis hasil query ke file biner f sebagai CSV, per batch (Arrow -> CSV, tanpa pandas).
+
+    per_file + new_file (opsional): tiap per_file baris, new_file(nomor) dipanggil lalu CSV baru
+    (lengkap dengan header) dimulai.
+    """
     import pyarrow as pa
     import pyarrow.csv as pacsv
     try:
         opts = pacsv.WriteOptions(quoting_style="needed")
     except TypeError:  # pyarrow lama
         opts = pacsv.WriteOptions()
-    done, writer, time_cols = 0, None, set()
+    done, writer, time_cols = 0, None, None
+    in_file, part = 0, 1
     for batch in rows.to_arrow_iterable(bqstorage_client=storage):
-        if writer is None:
+        if time_cols is None:
             # kolom TIME (start_hour, bh_time): tulis HH:MM:SS bila datanya bulat per detik
+            time_cols = set()
             for i, fld in enumerate(batch.schema):
                 if pa.types.is_time64(fld.type):
                     try:
@@ -331,12 +346,20 @@ def _write_csv(rows, f, total, progress, storage):
         if time_cols:
             batch = pa.record_batch([c.cast(pa.time32("s"), safe=False) if i in time_cols else c
                                      for i, c in enumerate(batch.columns)], names=batch.schema.names)
-        if writer is None:
-            writer = pacsv.CSVWriter(f, batch.schema, write_options=opts)
-        writer.write_batch(batch)
-        done += batch.num_rows
-        if progress:
-            progress(done, total)
+        while batch.num_rows:
+            if per_file and in_file >= per_file:  # file penuh: lanjut ke file berikutnya
+                writer.close()
+                writer, in_file, part = None, 0, part + 1
+                new_file(part)
+            if writer is None:
+                writer = pacsv.CSVWriter(f, batch.schema, write_options=opts)
+            take = min(batch.num_rows, per_file - in_file) if per_file else batch.num_rows
+            writer.write_batch(batch.slice(0, take))
+            batch = batch.slice(take)
+            in_file += take
+            done += take
+            if progress:
+                progress(done, total)
     if writer is None:
         raise ValueError("Query tidak mengembalikan data.")
     writer.close()
@@ -345,9 +368,12 @@ def _write_csv(rows, f, total, progress, storage):
 def _export_once(rows, out_path, as_zip, n, progress, storage, tm):
     """Tulis satu kali ke out_path (CSV biasa, atau ZIP yang dikompres sambil menulis)."""
     if as_zip:
-        sink = _ZipSink(out_path, out_path.with_suffix(".csv").name)
+        per_file = config.BQ_CSV_ROWS_PER_FILE
+        split = n > per_file
+        name = lambda part: f"{out_path.stem}_part{part}.csv" if split else f"{out_path.stem}.csv"
+        sink = _ZipSink(out_path, name(1))
         try:
-            _write_csv(rows, sink, n, progress, storage)
+            _write_csv(rows, sink, n, progress, storage, per_file, lambda p: sink.next_file(name(p)))
         except BaseException:
             try:
                 sink.close()

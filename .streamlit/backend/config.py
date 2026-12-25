@@ -43,3 +43,4 @@ BQ_DATE_COLUMN = "day"  # kolom tanggal di semua tabel (None = deteksi otomatis)
 BQ_MAX_BYTES_BILLED = 5 * 1024 ** 3  # batas keamanan: query yang memproses > 20 GB akan ditolak BigQuery
 BQ_MAX_EXPORT_ROWS = 2_000_000  # tabel Hourly sangat besar: range tanggal yang menghasilkan lebih dari ini ditolak
 BQ_ZIP_ABOVE_ROWS = 200_000  # export dengan baris lebih dari ini dikirim sebagai ZIP (satu CSV di dalamnya)
+BQ_CSV_ROWS_PER_FILE = 6_00_000  # CSV di dalam ZIP dipecah per sekian baris (batas Excel 1.048.576)

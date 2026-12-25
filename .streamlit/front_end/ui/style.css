@@ -188,3 +188,10 @@ section[data-testid="stSidebar"] .st-key-mode_row [data-testid="stCheckbox"] {ma
 .st-key-admin_box [data-testid="stFormSubmitButton"] button {background: rgba(255,255,255,.10) !important; border: 1px solid rgba(255,255,255,.45) !important; border-radius: 10px; transition: background .2s, border-color .2s;}
 .st-key-admin_box [data-testid="stFormSubmitButton"] button, .st-key-admin_box [data-testid="stFormSubmitButton"] button * {color: #fff !important; font-weight: 500;}
 .st-key-admin_box [data-testid="stFormSubmitButton"] button:hover {background: rgba(109,106,252,.35) !important; border-color: rgba(109,106,252,.85) !important;}
+
+/* Jangan redupkan halaman selagi Streamlit menjalankan ulang script */
+[data-stale="true"] {opacity: 1 !important; transition: none !important;}
+
+/* Tombol Terapkan (pilihan Site) */
+section[data-testid="stSidebar"] [data-testid="stFormSubmitButton"] button {background: rgba(109,106,252,.35) !important; border: 1px solid rgba(109,106,252,.85) !important; border-radius: 10px;}
+section[data-testid="stSidebar"] [data-testid="stFormSubmitButton"] button * {color: #fff !important; font-weight: 600;}

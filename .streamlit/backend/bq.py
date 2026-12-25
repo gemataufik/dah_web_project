@@ -12,7 +12,7 @@ _client = None
 _creds = None
 _KEY_SEP = "|"  # pemisah kunci gabungan "enodeb_id|local_cell_id"
 _MAX_LIST_KEYS = 200_000  # batas jumlah cell pada list (parameter query maks. ~10 MB)
-_EXCLUDE_COLUMNS = ("site_id",)  # kolom yang tidak ikut diexport
+_EXCLUDE_COLUMNS = ("site_id",)  # tidak ikut di daftar kolom asli; site_id dipasang di urutan pertama
 _DATE_HINTS = ("date", "time", "tanggal", "waktu", "hour", "datetime")
 
 
@@ -127,6 +127,17 @@ def read_join_keys(file):
     return out
 
 
+def read_list_sites(file):
+    """Site unik dari kolom site_id pada Base On List; None bila kolomnya tidak ada."""
+    import pandas as pd
+    df = pd.read_csv(file, sep=None, engine="python", encoding="utf-8-sig", dtype=str)
+    cols = {_norm_header(c): c for c in df.columns}
+    if "siteid" not in cols:
+        return None
+    values = df[cols["siteid"]].dropna().str.strip()
+    return sorted(values[values != ""].unique())
+
+
 def _key_strings(keys):
     """DataFrame (enodeb_id, local_cell_id) -> list 'enodeb_id|local_cell_id'; None jika tanpa list."""
     if keys is None:
@@ -155,15 +166,17 @@ def _select_list(table, with_cluster):
     return ", ".join(parts)
 
 
-def _from_where(table_id, where, with_list, with_offset=False):
+def _from_where(table_id, where, with_list, with_offset=False, with_sites=False):
     """FROM ... [INNER JOIN list] WHERE tanggal. Join pada (enodeb_id, local_cell_id) = (EnodeBID, Cell ID)."""
     offset = " WITH OFFSET AS i" if with_offset else ""  # posisi baris list -> cluster yang sama
     join = (f" JOIN UNNEST(@keys) AS k{offset} ON CONCAT(TRIM(t.enodeb_id), '{_KEY_SEP}', TRIM(t.local_cell_id)) = k"
             if with_list else "")
+    if with_sites:  # hanya site yang dipilih user
+        where = f"{where} AND t.`site_id` IN UNNEST(@sites)"
     return f"FROM `{table_id}` AS t{join} WHERE {where}"
 
 
-def _job_config(start, end, key_strings=None, clusters=None):
+def _job_config(start, end, key_strings=None, clusters=None, sites=None):
     from google.cloud import bigquery
     params = [bigquery.ScalarQueryParameter("start", "DATE", start),
               bigquery.ScalarQueryParameter("end", "DATE", end)]
@@ -171,6 +184,8 @@ def _job_config(start, end, key_strings=None, clusters=None):
         params.append(bigquery.ArrayQueryParameter("keys", "STRING", key_strings))
     if clusters is not None:
         params.append(bigquery.ArrayQueryParameter("clusters", "STRING", clusters))
+    if sites:
+        params.append(bigquery.ArrayQueryParameter("sites", "STRING", list(sites)))
     return bigquery.QueryJobConfig(query_parameters=params,
                                    maximum_bytes_billed=config.BQ_MAX_BYTES_BILLED)
 
@@ -184,12 +199,44 @@ def _target(signal, region, period):
     return c, table_id, date_filter(col, ftype), table
 
 
-def count_rows(signal, region, period, start, end, keys=None):
+def count_rows(signal, region, period, start, end, keys=None, sites=None):
     """Jumlah baris pada rentang tanggal (cadangan; jumlah baris biasanya diambil dari hasil query utama)."""
     c, table_id, where, _ = _target(signal, region, period)
     ks = _key_strings(keys)
-    sql = f"SELECT COUNT(*) AS n {_from_where(table_id, where, ks is not None)}"
-    return int(next(iter(c.query(sql, job_config=_job_config(start, end, ks)).result()))[0])
+    sql = f"SELECT COUNT(*) AS n {_from_where(table_id, where, ks is not None, with_sites=bool(sites))}"
+    return int(next(iter(c.query(sql, job_config=_job_config(start, end, ks, sites=sites)).result()))[0])
+
+
+def partition_range(signal, region, period):
+    """(tanggal_partisi_pertama, tanggal_partisi_terakhir) tabel, dari metadata partisi."""
+    from datetime import datetime
+
+    from google.cloud import bigquery
+    proj, ds, name = full_table_id(signal, region, period).split(".")
+    sql = (f"SELECT MIN(partition_id), MAX(partition_id) "
+           f"FROM `{proj}.{ds}.INFORMATION_SCHEMA.PARTITIONS` "
+           f"WHERE table_name = @n AND partition_id NOT IN ('__NULL__', '__UNPARTITIONED__')")
+    cfg = bigquery.QueryJobConfig(query_parameters=[bigquery.ScalarQueryParameter("n", "STRING", name)])
+    first, last = next(iter(client().query(sql, job_config=cfg).result()))
+    if not first:
+        return None, None
+    to_date = lambda x: datetime.strptime(x, "%Y%m%d").date()
+    return to_date(first), to_date(last)
+
+
+def list_sites(signal, region, period, keys=None):
+    """SELECT DISTINCT site_id dari tabel (signal, region, period) pada 7 hari terakhir data."""
+    from datetime import timedelta
+
+    c, table_id, where, _ = _target(signal, region, period)
+    start, end = partition_range(signal, region, period)  # tabel wajib difilter `day`
+    if start is None:
+        return []
+    start = max(start, end - timedelta(days=6))  # hanya 7 hari terakhir (termasuk tanggal terbaru)
+    ks = _key_strings(keys)  # ada list: hanya site milik cell pada list
+    sql = (f"SELECT DISTINCT t.`site_id` {_from_where(table_id, where, ks is not None)} "
+           f"AND t.`site_id` IS NOT NULL AND t.`site_id` != '' ORDER BY 1")
+    return [r[0] for r in c.query(sql, job_config=_job_config(start, end, ks)).result()]
 
 
 def _storage_client():
@@ -316,7 +363,8 @@ def _export_once(rows, out_path, as_zip, n, progress, storage, tm):
         tm["ukuran CSV (MB)"] = out_path.stat().st_size / 1024 ** 2
 
 
-def export_data(signal, region, period, start, end, fname, progress=None, timings=None, keys=None):
+def export_data(signal, region, period, start, end, fname, progress=None, timings=None, keys=None, sites=None,
+                include_site_id=True):
     """Ambil semua kolom pada rentang tanggal, ditulis bertahap ke file sementara (hemat memori).
 
     Jika baris > BQ_ZIP_ABOVE_ROWS hasilnya ZIP (satu CSV di dalamnya) yang dikompres sambil diunduh.
@@ -324,6 +372,8 @@ def export_data(signal, region, period, start, end, fname, progress=None, timing
     timings (dict, opsional) diisi lama tiap tahap dalam detik + ukuran file dalam MB.
     keys (DataFrame dari read_join_keys, opsional): hanya cell pada list (INNER JOIN enodeb_id & local_cell_id).
     Kembalikan (isi_file_bytes, nama_file, mime, jumlah_baris); jumlah_baris 0 jika kosong.
+    sites (opsional): hanya site_id yang dipilih; kosong = semua site.
+    include_site_id: True = site_id jadi kolom pertama; False = hasil export tanpa kolom site_id.
     ValueError jika baris melebihi BQ_MAX_EXPORT_ROWS.
     """
     import tempfile
@@ -336,13 +386,16 @@ def export_data(signal, region, period, start, end, fname, progress=None, timing
     clusters = _cluster_values(keys, period)  # hanya Hourly + list punya kolom Cluster
     exclude = f" EXCEPT ({', '.join(_EXCLUDE_COLUMNS)})" if _EXCLUDE_COLUMNS else ""
     select = _select_list(table, True) if clusters is not None else f"t.*{exclude}"
-    job = c.query(f"SELECT {select} {_from_where(table_id, where, ks is not None, clusters is not None)}",
-                  job_config=_job_config(start, end, ks, clusters))
+    from_where = _from_where(table_id, where, ks is not None, clusters is not None, bool(sites))
+    if include_site_id:
+        select = f"t.`site_id`, {select}"
+    job = c.query(f"SELECT {select} {from_where}",
+                  job_config=_job_config(start, end, ks, clusters, sites))
     rows = job.result(page_size=100_000)  # menunggu query selesai di server BigQuery
     tm["query BigQuery"] = time.perf_counter() - t0
     n = rows.total_rows  # jumlah baris sudah diketahui dari hasil query (tanpa query hitung terpisah)
     if n is None:  # jaga-jaga
-        n = count_rows(signal, region, period, start, end, keys)
+        n = count_rows(signal, region, period, start, end, keys, sites)
     if n == 0:
         return None, None, None, 0
     if n > config.BQ_MAX_EXPORT_ROWS:

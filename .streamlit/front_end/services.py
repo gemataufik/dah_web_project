@@ -46,6 +46,16 @@ def read_join_keys(file):
         return None
 
 
+def read_list_sites(file):
+    """Site dari kolom site_id pada Base On List; None bila tidak ada / gagal dibaca."""
+    try:
+        file.seek(0)
+        return _bq.read_list_sites(file)
+    except Exception as e:
+        st.error(f"Base On List tidak terbaca: {e}")
+        return None
+
+
 @st.cache_data(ttl=600, show_spinner="Mengambil data...")
 def load_data(region, signal, period, site, start, end, cell_list=None, cluster=False, bands=(),
               cluster_name=None):
@@ -53,9 +63,27 @@ def load_data(region, signal, period, site, start, end, cell_list=None, cluster=
                          cluster_name)
 
 
-def export_data(signal, region, period, start, end, fname, progress=None, timings=None, keys=None):
+@st.cache_data(ttl=3600, show_spinner="Memuat daftar site...")
+def _site_options(signal, region, period, keys=None):
+    return _bq.list_sites(signal, region, period, keys)
+
+
+def site_options(signal, region, period, keys=None):
+    """Pilihan Site = SELECT DISTINCT site_id dari tabel Signal + Region + Period; [] bila gagal."""
+    if signal not in config.BQ_DATASETS:
+        return []
+    try:
+        return _site_options(signal, region, period, keys)
+    except Exception as e:
+        st.error(f"Gagal mengambil daftar site dari BigQuery: {e}")
+        return []
+
+
+def export_data(signal, region, period, start, end, fname, progress=None, timings=None, keys=None, sites=None,
+                include_site_id=True):
     """Export Data dari BigQuery (tanpa cache: hasilnya bisa besar)."""
-    return _bq.export_data(signal, region, period, start, end, fname, progress, timings, keys)
+    return _bq.export_data(signal, region, period, start, end, fname, progress, timings, keys, sites,
+                           include_site_id)
 
 
 def kpi_columns(df):

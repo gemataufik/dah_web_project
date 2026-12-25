@@ -22,7 +22,7 @@ with st.sidebar:
     with st.container(key="mode_row"):  # lebar kolom diatur CSS (style.css) agar toggle dekat label
         lbl, tgl = st.columns(2, vertical_alignment="center")
         lbl.markdown('<div class="side-label" style="margin:0">Mode</div>', unsafe_allow_html=True)
-        mode_on = tgl.toggle("Mode", value=True, key="mode_on",  # ON: Site/Cluster + select box
+        mode_on = tgl.toggle("Mode", value=False, key="mode_on",  # OFF (bawaan): tanpa Site/Cluster; ON: Site/Cluster + select box
                              label_visibility="collapsed")
     cluster = False
     filters = services.get_filters(region, signal, cell_list)
@@ -39,10 +39,25 @@ with st.sidebar:
                 if cell_list is None:
                     st.info("(Kosong) Silakan upload CSV di Base On List.")
             else:
-                site = tuple(st.multiselect("Site", filters["sites"],
-                                            placeholder="Kosong = semua site"))
+                period_now = st.session_state.get("period", cfg.PERIODS[0])
+                if file is None:  # tanpa list: semua site 7 hari terakhir dari BigQuery
+                    site_opts = services.site_options(signal, region, period_now)
+                else:  # ada list: hanya site milik list
+                    site_opts = services.read_list_sites(file)
+                    if site_opts is None and join_keys is not None:  # list tanpa kolom site_id
+                        site_opts = services.site_options(signal, region, period_now, join_keys)
+                    elif site_opts is None:
+                        site_opts = filters["sites"] if cell_list is not None else []
+                # buang pilihan lama yang tidak ada di daftar (mis. setelah list diganti)
+                st.session_state["site_pick"] = [s for s in st.session_state.get("site_pick", [])
+                                                 if s in site_opts]
+                # form: memilih banyak site tidak memicu rerun satu per satu, hanya saat Terapkan
+                with st.form("site_form", border=False):
+                    site = tuple(st.multiselect("Site", site_opts, key="site_pick",
+                                                placeholder="Kosong = semua site"))
+                    st.form_submit_button("Terapkan", width="stretch")
 
-    period = st.radio("Period", cfg.PERIODS, horizontal=True)
+    period = st.radio("Period", cfg.PERIODS, horizontal=True, key="period")
     st.markdown('<div class="side-label">Band</div>', unsafe_allow_html=True)
     bands = []
     with st.popover("Pilih band", width="stretch", disabled=cluster):
@@ -60,9 +75,9 @@ with st.sidebar:
     export_box = st.container()  # tempat tetap tombol Export (diisi di bagian bawah file)
 
 fname = (f"kpi_{region}_{period}_{dates[0]}_{dates[1]}" if len(dates) == 2 else "kpi") \
-    + ("_list" if join_keys is not None else "")
+    + ("_list" if join_keys is not None else "") + ("_site" if site else "")
 
-# ---------- Export Data (BigQuery; hanya bergantung pada Signal, Region, Period, Range date) ----------
+# ---------- Export Data (BigQuery; Signal, Region, Period, Range date, Base On List, Site) ----------
 with export_box:
     st.divider()
     st.markdown('<div class="side-label">Export</div>', unsafe_allow_html=True)
@@ -78,7 +93,8 @@ with export_box:
         timings = {}
         try:
             payload, out_name, mime, n_rows = services.export_data(signal, region, period, *dates,
-                                                                   fname, on_progress, timings, join_keys)
+                                                                   fname, on_progress, timings, join_keys,
+                                                                   site, include_site_id=bool(site))
         except ValueError as e:  # mis. data terlalu besar / konfigurasi
             bar.empty()
             st.error(str(e))
@@ -88,8 +104,8 @@ with export_box:
         else:
             bar.empty()
             if n_rows == 0:
-                st.warning("Tidak ada data yang cocok dengan list pada rentang tanggal ini."
-                           if join_keys is not None else "Tidak ada data pada rentang tanggal ini.")
+                st.warning("Tidak ada data yang cocok dengan list / site pada rentang tanggal ini."
+                           if join_keys is not None or site else "Tidak ada data pada rentang tanggal ini.")
             else:
                 st.caption(f"{n_rows:,} baris")
                 with st.expander("Rincian waktu"):  # untuk mencari tahap yang paling lambat

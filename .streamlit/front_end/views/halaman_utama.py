@@ -40,26 +40,32 @@ with st.sidebar:
                     st.info("(Kosong) Silakan upload CSV di Base On List.")
             else:
                 period_now = st.session_state.get("period", cfg.PERIODS[0])
-                if file is None:  # tanpa list: semua site 7 hari terakhir dari BigQuery
-                    site_opts = services.site_options(signal, region, period_now)
-                else:  # ada list: hanya site milik list
-                    site_opts = services.read_list_sites(file)
-                    if site_opts is None and join_keys is not None:  # list tanpa kolom site_id
-                        site_opts = services.site_options(signal, region, period_now, join_keys)
-                    elif site_opts is None:
-                        site_opts = filters["sites"] if cell_list is not None else []
-                # pilihan lama dibuang hanya saat Signal / Region / list diganti; site ketikan tetap dipertahankan
-                site_ctx = (signal, region, getattr(file, "file_id", None))
+                # semua site 7 hari terakhir dari BigQuery, tidak terpengaruh Base On List
+                site_opts = services.site_options(signal, region, period_now)
+                # pilihan lama dibuang hanya saat Signal / Region diganti; site ketikan tetap dipertahankan
+                site_ctx = (signal, region)
                 if st.session_state.get("site_ctx") != site_ctx:
                     st.session_state["site_ctx"] = site_ctx
                     st.session_state["site_pick"] = []
-                # form: memilih banyak site tidak memicu rerun satu per satu, hanya saat Terapkan
-                with st.form("site_form", border=False):
-                    site = st.multiselect("Site", site_opts, key="site_pick", accept_new_options=True,
-                                          placeholder="Pilih / ketik site_id (kosong = semua)")
-                    # rapikan ketikan manual (spasi, huruf kecil) dan buang yang dobel
-                    site = tuple(dict.fromkeys(s if s in site_opts else s.strip().upper() for s in site))
-                    st.form_submit_button("Terapkan", width="stretch")
+                    st.session_state.pop("site_applied", None)
+                # tanpa form: setiap perubahan pilihan memuat ulang halaman, jadi label tombol ikut menyesuaikan
+                if "site_pick" not in st.session_state:  # kotak Site baru muncul lagi
+                    st.session_state.pop("site_applied", None)
+                pick = st.multiselect("Site", site_opts, key="site_pick", accept_new_options=True,
+                                      placeholder="Pilih / ketik site_id (kosong = semua)")
+                # rapikan ketikan manual (spasi, huruf kecil) dan buang yang dobel
+                pick = tuple(dict.fromkeys(s if s in site_opts else s.strip().upper() for s in pick))
+                if not pick:  # semua site dihapus
+                    st.session_state.pop("site_applied", None)
+                applied = st.session_state.get("site_applied", ())
+                done = bool(pick) and pick == applied
+                st.button("Berhasil" if done else "Terapkan", width="stretch", key="site_apply",
+                          icon=":material/check:" if done else None,
+                          on_click=st.session_state.__setitem__, args=("site_applied", pick))
+                site = applied  # yang dipakai hanya site yang sudah diterapkan
+
+    if not mode_on or cluster:  # keluar dari pilihan Site: status penerapan direset
+        st.session_state.pop("site_applied", None)
 
     period = st.radio("Period", cfg.PERIODS, horizontal=True, key="period")
     st.markdown('<div class="side-label">Band</div>', unsafe_allow_html=True)
@@ -78,14 +84,15 @@ with st.sidebar:
     dates = st.date_input("Range date", (date(2026, 12, 10), date(2026, 12, 17)))
     export_box = st.container()  # tempat tetap tombol Export (diisi di bagian bawah file)
 
+export_keys = None if site else join_keys  # site dipilih: Base On List diabaikan saat export
 fname = (f"kpi_{region}_{period}_{dates[0]}_{dates[1]}" if len(dates) == 2 else "kpi") \
-    + ("_list" if join_keys is not None else "") + ("_site" if site else "")
+    + ("_list" if export_keys is not None else "") + ("_site" if site else "")
 
 # ---------- Export Data (BigQuery; Signal, Region, Period, Range date, Base On List, Site) ----------
 with export_box:
     st.divider()
     st.markdown('<div class="side-label">Export</div>', unsafe_allow_html=True)
-    list_ok = file is None or join_keys is not None  # list yang gagal dibaca tidak boleh diabaikan diam-diam
+    list_ok = bool(site) or file is None or join_keys is not None  # list yang gagal dibaca tidak boleh diabaikan diam-diam
     can_export = signal == "4G" and len(dates) == 2 and list_ok
     if st.button("Export Data", width="stretch", disabled=not can_export,
                  help="Syarat: Signal 4G, Range date lengkap, dan Base On List (jika ada) terbaca"):
@@ -97,7 +104,7 @@ with export_box:
         timings = {}
         try:
             payload, out_name, mime, n_rows = services.export_data(signal, region, period, *dates,
-                                                                   fname, on_progress, timings, join_keys,
+                                                                   fname, on_progress, timings, export_keys,
                                                                    site, include_site_id=bool(site))
         except ValueError as e:  # mis. data terlalu besar / konfigurasi
             bar.empty()
@@ -109,7 +116,7 @@ with export_box:
             bar.empty()
             if n_rows == 0:
                 st.warning("Tidak ada data yang cocok dengan list / site pada rentang tanggal ini."
-                           if join_keys is not None or site else "Tidak ada data pada rentang tanggal ini.")
+                           if export_keys is not None or site else "Tidak ada data pada rentang tanggal ini.")
             else:
                 st.caption(f"{n_rows:,} baris")
                 with st.expander("Rincian waktu"):  # untuk mencari tahap yang paling lambat

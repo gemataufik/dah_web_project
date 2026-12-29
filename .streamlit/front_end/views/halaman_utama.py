@@ -33,11 +33,16 @@ with st.sidebar:
                             label_visibility="collapsed")
             cluster = mode == "Cluster"
             if cluster:  # mode Cluster wajib upload list dulu
-                cluster_name = tuple(st.multiselect("Cluster", filters["clusters"],
-                                                    disabled=cell_list is None,
+                has_cluster = join_keys is not None and "cluster" in join_keys
+                cluster_opts = sorted(set(join_keys["cluster"]) - {""}) if has_cluster else []
+                cluster_name = tuple(st.multiselect("Cluster", cluster_opts, disabled=not cluster_opts,
                                                     placeholder="Kosong = semua cluster"))
-                if cell_list is None:
-                    st.info("(Kosong) Silakan upload CSV di Base On List.")
+                if not cluster_opts:
+                    st.markdown('<div style="display:flex; justify-content:center; align-items:center; gap:8px; min-height:44px; '
+                                'background:#edf5ff; color:#2455b0; border-radius:10px; padding:6px 12px; margin-bottom:8px; '
+                                'font-size:.8rem; font-weight:400; text-align:center; line-height:1.2">'
+                                '<span style="font-size:1.15rem">⚠️</span>Upload List Untuk Memilih Cluster</div>',
+                                unsafe_allow_html=True)
             else:
                 period_now = st.session_state.get("period", cfg.PERIODS[0])
                 # semua site 7 hari terakhir dari BigQuery, tidak terpengaruh Base On List
@@ -52,7 +57,7 @@ with st.sidebar:
                 if "site_pick" not in st.session_state:  # kotak Site baru muncul lagi
                     st.session_state.pop("site_applied", None)
                 pick = st.multiselect("Site", site_opts, key="site_pick", accept_new_options=True,
-                                      placeholder="Pilih / ketik site_id (kosong = semua)")
+                                      placeholder="Pilih / Ketik site_id")
                 # rapikan ketikan manual (spasi, huruf kecil) dan buang yang dobel
                 pick = tuple(dict.fromkeys(s if s in site_opts else s.strip().upper() for s in pick))
                 if not pick:  # semua site dihapus
@@ -85,15 +90,21 @@ with st.sidebar:
     export_box = st.container()  # tempat tetap tombol Export (diisi di bagian bawah file)
 
 export_keys = None if site else join_keys  # site dipilih: Base On List diabaikan saat export
+if cluster:  # mode Cluster: hanya cell pada cluster yang dipilih (kosong = semua cluster)
+    export_keys = None
+    if join_keys is not None and "cluster" in join_keys:
+        export_keys = join_keys[join_keys["cluster"].isin(cluster_name) if cluster_name
+                                else join_keys["cluster"] != ""]
 fname = (f"kpi_{region}_{period}_{dates[0]}_{dates[1]}" if len(dates) == 2 else "kpi") \
-    + ("_list" if export_keys is not None else "") + ("_site" if site else "")
+    + ("_cluster" if cluster else "_list" if export_keys is not None else "") + ("_site" if site else "")
 
 # ---------- Export Data (BigQuery; Signal, Region, Period, Range date, Base On List, Site) ----------
 with export_box:
     st.divider()
     st.markdown('<div class="side-label">Export</div>', unsafe_allow_html=True)
     list_ok = bool(site) or file is None or join_keys is not None  # list yang gagal dibaca tidak boleh diabaikan diam-diam
-    can_export = signal == "4G" and len(dates) == 2 and list_ok
+    can_export = signal == "4G" and len(dates) == 2 and list_ok \
+        and (not cluster or (export_keys is not None and len(export_keys) > 0))
     if st.button("Export Data", width="stretch", disabled=not can_export,
                  help="Syarat: Signal 4G, Range date lengkap, dan Base On List (jika ada) terbaca"):
         bar = st.progress(0.0, text="Menghitung jumlah baris...")
@@ -105,7 +116,7 @@ with export_box:
         try:
             payload, out_name, mime, n_rows = services.export_data(signal, region, period, *dates,
                                                                    fname, on_progress, timings, export_keys,
-                                                                   site, include_site_id=bool(site))
+                                                                   site, include_site_id=bool(site), cluster_mode=cluster)
         except ValueError as e:  # mis. data terlalu besar / konfigurasi
             bar.empty()
             st.error(str(e))

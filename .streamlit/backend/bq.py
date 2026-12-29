@@ -12,6 +12,11 @@ _client = None
 _creds = None
 _KEY_SEP = "|"  # pemisah kunci gabungan "enodeb_id|local_cell_id"
 _MAX_LIST_KEYS = 200_000  # batas jumlah cell pada list (parameter query maks. ~10 MB)
+_CLUSTER_EXCLUDE = {  # kolom tabel yang tidak ikut di export mode Cluster, per period
+    "Hourly": ("start_hour", "cellname", "enodeb_id", "local_cell_id", "site_id"),
+    "Daily": ("cellname", "enodeb_id", "local_cell_id", "site_id"),
+    "BH": ("cellname", "enodeb_id", "local_cell_id", "site_id", "bh_hour"),
+}
 _EXCLUDE_COLUMNS = ("site_id",)  # tidak ikut di daftar kolom asli; site_id dipasang di urutan pertama
 _DATE_HINTS = ("date", "time", "tanggal", "waktu", "hour", "datetime")
 
@@ -390,7 +395,7 @@ def _export_once(rows, out_path, as_zip, n, progress, storage, tm):
 
 
 def export_data(signal, region, period, start, end, fname, progress=None, timings=None, keys=None, sites=None,
-                include_site_id=True):
+                include_site_id=True, cluster_mode=False):
     """Ambil semua kolom pada rentang tanggal, ditulis bertahap ke file sementara (hemat memori).
 
     Jika baris > BQ_ZIP_ABOVE_ROWS hasilnya ZIP (satu CSV di dalamnya) yang dikompres sambil diunduh.
@@ -415,6 +420,12 @@ def export_data(signal, region, period, start, end, fname, progress=None, timing
     from_where = _from_where(table_id, where, ks is not None, clusters is not None, bool(sites))
     if include_site_id:
         select = f"t.`site_id`, {select}"
+    if cluster_mode:  # SELECT a.Cluster, c.* EXCEPT (...) FROM list a INNER JOIN tabel c
+        hidden = _CLUSTER_EXCLUDE[period] + ("cluster",)  # "cluster": yang dipakai Cluster dari list
+        skip = ", ".join(f"`{f.name}`" for f in table.schema if f.name.lower() in hidden)
+        select = "@clusters[OFFSET(i)] AS `Cluster`, t.*" + (f" EXCEPT ({skip})" if skip else "")
+        from_where = _from_where(table_id, where, True, True)
+        clusters = keys["cluster"].tolist()
     job = c.query(f"SELECT {select} {from_where}",
                   job_config=_job_config(start, end, ks, clusters, sites))
     rows = job.result(page_size=100_000)  # menunggu query selesai di server BigQuery

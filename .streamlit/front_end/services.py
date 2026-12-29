@@ -80,10 +80,10 @@ def site_options(signal, region, period, keys=None):
 
 
 def export_data(signal, region, period, start, end, fname, progress=None, timings=None, keys=None, sites=None,
-                include_site_id=True):
+                include_site_id=True, cluster_mode=False):
     """Export Data dari BigQuery (tanpa cache: hasilnya bisa besar)."""
     return _bq.export_data(signal, region, period, start, end, fname, progress, timings, keys, sites,
-                           include_site_id)
+                           include_site_id, cluster_mode)
 
 
 def kpi_columns(df):

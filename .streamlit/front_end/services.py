@@ -1,17 +1,16 @@
-"""Penghubung front end -> backend (+ cache). Front end hanya memanggil fungsi di sini."""
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:  # agar `import backend` bisa dari folder front_end
+if str(ROOT) not in sys.path:  
     sys.path.insert(0, str(ROOT))
 
-import streamlit as st  # noqa: E402
+import streamlit as st  
 
-from backend import auth as _auth  # noqa: E402
-from backend import bq as _bq  # noqa: E402
-from backend import config  # noqa: E402,F401
-from backend import data as _be  # noqa: E402
+from backend import auth as _auth  
+from backend import bq as _bq  
+from backend import config  
+from backend import data as _be  
 
 META = _be.META
 check_login, is_demo = _auth.check_login, _auth.is_demo
@@ -23,10 +22,6 @@ kpi_catalog, get_filters = _be.kpi_catalog, _be.get_filters
 
 
 def read_list(file, quiet=False):
-    """Baca CSV list (format lama: cell, band, ...); None bila formatnya tidak cocok.
-
-    quiet=True: jangan tampilkan pesan error (dipakai saat list hanya untuk Export BigQuery).
-    """
     try:
         file.seek(0)
         return _be.read_list(file)
@@ -37,7 +32,6 @@ def read_list(file, quiet=False):
 
 
 def read_join_keys(file):
-    """Baca kolom EnodeBID & Cell ID dari Base On List untuk INNER JOIN di BigQuery; None bila gagal."""
     try:
         file.seek(0)
         return _bq.read_join_keys(file)
@@ -47,7 +41,6 @@ def read_join_keys(file):
 
 
 def read_list_sites(file):
-    """Site dari kolom site_id pada Base On List; None bila tidak ada / gagal dibaca."""
     try:
         file.seek(0)
         return _bq.read_list_sites(file)
@@ -63,17 +56,21 @@ def load_data(region, signal, period, site, start, end, cell_list=None, cluster=
                          cluster_name)
 
 
+@st.cache_data(ttl=1000, show_spinner="Mengambil data grafik dari BigQuery...")
+def load_chart(region, period, start, end, sites=(), keys=None, cluster=False):
+    return _bq.chart_payload(region, period, start, end, list(sites), keys, cluster)
+
+
 @st.cache_data(ttl=3600, show_spinner="Memuat daftar site...")
 def _site_options(signal, region, period, keys=None):
     return _bq.list_sites(signal, region, period, keys)
 
 
 def site_options(signal, region, period, keys=None):
-    """Pilihan Site = SELECT DISTINCT site_id dari tabel Signal + Region + Period; [] bila gagal."""
     if signal not in config.BQ_DATASETS:
         return []
     try:
-        return _site_options(signal, region, period, keys)
+        return _site_options(signal, region, "Daily", keys)
     except Exception as e:
         st.error(f"Gagal mengambil daftar site dari BigQuery: {e}")
         return []

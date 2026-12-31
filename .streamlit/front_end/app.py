@@ -1,4 +1,3 @@
-"""Dash MIMO. Jalankan dari folder dash_web:  streamlit run front_end/app.py"""
 from pathlib import Path
 import streamlit as st
 import services
@@ -22,7 +21,7 @@ else:
         st.Page("views/site_report.py", title="Site Report", icon=":material/cell_tower:",
                 url_path="site-report"),
     ]
-    if services.is_admin(st.session_state.get("user")):  # menu Admin hanya untuk user admin
+    if services.is_admin(st.session_state.get("user")): 
         pages.append(st.Page("views/admin.py", title="Admin",
                              icon=":material/admin_panel_settings:", url_path="admin"))
     pg = st.navigation(pages, position="hidden")

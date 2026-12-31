@@ -1,23 +1,19 @@
-"""Halaman Admin: kelola akun (username & password)."""
 import streamlit as st
-
 import services
 
 me = st.session_state.get("user")
 
-if not services.is_admin(me):  # pengaman tambahan; menu Admin juga disembunyikan di app.py
+if not services.is_admin(me):  
     st.error("Halaman ini hanya untuk admin.")
     st.stop()
 
-with st.container(key="admin_box"):  # lebar dibatasi lewat style.css (.st-key-admin_box)
+with st.container(key="admin_box"): 
     st.subheader("Admin")
     msg = st.session_state.pop("admin_msg", None)
     if msg:
         st.success(msg)
 
-
     def run(action, success):
-        """Jalankan aksi backend. Gagal -> tampilkan pesan; berhasil -> simpan pesan lalu muat ulang."""
         try:
             action()
         except ValueError as e:

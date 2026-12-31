@@ -1,9 +1,6 @@
-"""Halaman Summary Dashboard: ringkasan KPI per site dalam satu region."""
 from datetime import date
-
 import pandas as pd
 import streamlit as st
-
 import services
 from charts import make_chart
 

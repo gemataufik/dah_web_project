@@ -1,6 +1,4 @@
-"""Grafik Plotly + pembagian panel (Sector 1-3, atau satu panel per cluster)."""
 import re
-
 import plotly.graph_objects as go
 
 COLORS = ["#6d6afc", "#22d3ee", "#34d399", "#fbbf24", "#fb7185", "#c084fc",
@@ -8,7 +6,7 @@ COLORS = ["#6d6afc", "#22d3ee", "#34d399", "#fbbf24", "#fb7185", "#c084fc",
 
 
 def short_name(name):
-    m = re.search(r"[A-Z]{2}\d{2}(?=_)", name)  # legend ringkas, mis. ME01
+    m = re.search(r"[A-Z]{2}\d{2}(?=_)", name)  
     return m.group() if m else name
 
 
@@ -20,6 +18,10 @@ def panels(data):
 
 
 def make_chart(df, kpi, mode, by="cell"):
+    if df[by].nunique() > 30:  
+        how = "sum" if kpi in ("4G Payload (GB)", "Avg User Number") else "mean"
+        label = "Total" if how == "sum" else "Rata-rata"
+        df = df.groupby("time", as_index=False)[kpi].agg(how).assign(**{by: label})
     fig = go.Figure()
     for name, d in df.groupby(by):
         fig.add_trace(go.Scatter(

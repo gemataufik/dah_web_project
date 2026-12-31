@@ -1,9 +1,3 @@
-"""Login & manajemen akun.
-
-Akun disimpan di <root>/.streamlit/secrets.toml bagian [users] (username = password).
-Jika belum ada, dipakai akun demo. Password yang dibuat/diubah lewat halaman Admin disimpan
-sebagai hash (PBKDF2); password teks biasa dari file lama tetap bisa dipakai untuk login.
-"""
 import base64
 import hashlib
 import hmac
@@ -13,17 +7,15 @@ import re
 from pathlib import Path
 
 DEMO_USERS = {"admin": "admin123"}
-ADMIN_USERS = {"admin"}  # akun yang boleh mengelola user lain di halaman Admin
+ADMIN_USERS = {"admin"}  
 MIN_PASSWORD = 6
 
 
 def _find_secrets():
-    """Lokasi secrets.toml: di sebelah config.toml (folder .streamlit). Jika sebelumnya sudah
-    terlanjur dibuat di .streamlit/.streamlit/, file lama itu tetap dipakai."""
     root = Path(__file__).resolve().parents[1]
-    if root.name == ".streamlit":  # backend/ ada di dalam folder .streamlit
+    if root.name == ".streamlit":  
         main, legacy = root / "secrets.toml", root / ".streamlit" / "secrets.toml"
-    else:  # backend/ sejajar dengan folder .streamlit
+    else:  
         main, legacy = root / ".streamlit" / "secrets.toml", root / ".streamlit" / ".streamlit" / "secrets.toml"
     return main if main.exists() or not legacy.exists() else legacy
 
@@ -35,8 +27,6 @@ _USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
 
 # ---------------------------- baca & login ----------------------------
 def _load():
-    """Dict [users] dari secrets.toml; None jika file/bagian [users] memang belum ada.
-    File ada tapi rusak -> ValueError (tidak diam-diam memakai akun demo)."""
     import tomllib
     if not _SECRETS.exists():
         return None
@@ -74,7 +64,7 @@ def _verify(stored, password):
             return hmac.compare_digest(calc, base64.b64decode(dk))
         except Exception:
             return False
-    return hmac.compare_digest(stored.encode(), password.encode())  # password lama (teks biasa)
+    return hmac.compare_digest(stored.encode(), password.encode())  
 
 
 def check_login(username, password):
@@ -84,7 +74,6 @@ def check_login(username, password):
 
 # ---------------------------- simpan ----------------------------
 def _save_users(users):
-    """Tulis ulang bagian [users] saja; bagian lain di secrets.toml tidak disentuh."""
     import tomllib
     block = "[users]\n" + "".join(f"{json.dumps(k)} = {json.dumps(v)}\n" for k, v in users.items())
     text = _SECRETS.read_text(encoding="utf-8") if _SECRETS.exists() else ""
@@ -93,7 +82,7 @@ def _save_users(users):
         new = section.sub(lambda m: block + "\n", text, count=1)
     else:
         new = (text.rstrip() + "\n\n" if text.strip() else "") + block
-    try:  # pastikan hasilnya TOML valid dan isinya persis sama sebelum menimpa file
+    try:  
         ok = tomllib.loads(new).get("users") == users
     except Exception:
         ok = False

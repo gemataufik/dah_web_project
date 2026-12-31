@@ -1,9 +1,6 @@
-"""Komponen tampilan bersama: CSS, navbar atas, pemilih site."""
 from datetime import date
 from pathlib import Path
-
 import streamlit as st
-
 import services
 
 
@@ -13,7 +10,6 @@ def load_css():
 
 
 def topnav(pages):
-    """Navbar atas: brand di kiri, menu halaman di tengah, Logout di pojok kanan."""
     with st.container(key="topnav"):
         left, mid, right = st.columns([7, 4, 1], vertical_alignment="center")
         left.markdown(
@@ -31,7 +27,6 @@ def topnav(pages):
 
 
 def site_picker():
-    """Region + Site + Range date di sidebar (dipakai Site Report & Data)."""
     with st.sidebar:
         region = st.radio("Region", services.config.REGIONS, horizontal=True)
         site = st.selectbox("Site", services.get_filters(region, "4G")["sites"])

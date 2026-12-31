@@ -1,8 +1,3 @@
-"""Cek koneksi & skema BigQuery (hanya metadata, tidak menjalankan query berbayar).
-
-Jalankan dari folder yang berisi backend/ dan front_end/ (yaitu folder .streamlit):
-    python -m backend.bq_check
-"""
 from backend import bq, config
 
 
@@ -26,8 +21,7 @@ def main():
                 except ValueError as e:
                     print(f"  ! {e}")
                 print(f"  baris: {t.num_rows:,} | kolom ({len(t.schema)}): " +
-                      ", ".join(f"{f.name}:{f.field_type}" for f in t.schema[:15]) +
-                      (" ..." if len(t.schema) > 15 else ""))
+                      ", ".join(f"{f.name}:{f.field_type}" for f in t.schema))
 
 
 if __name__ == "__main__":

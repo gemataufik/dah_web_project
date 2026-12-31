@@ -1,22 +1,3 @@
-"""
-BACKEND DATA. Front end hanya memanggil fungsi publik di bawah; ganti isinya dengan
-query BigQuery tanpa mengubah nama fungsi atau bentuk hasilnya.
-
-FUNGSI PUBLIK (kontrak dengan front end)
-  read_list(file)                -> DataFrame[cell, band, site, cluster]   (ValueError jika salah format)
-  kpi_catalog(signal)            -> {kelompok: [nama KPI]}
-  get_filters(region, signal, cell_list=None, site=None) -> {"sites": [...], "bands": [...], "clusters": [...]}
-        (site boleh None, satu nama, atau list/tuple nama)
-  load_data(region, signal, period, site, start, end, cell_list=None, cluster=False, bands=(), cluster_name=None)
-        (site & cluster_name: None = semua, atau satu nama, atau list/tuple nama)
-        -> DataFrame. cluster=False: kolom time, site, sector, cell, band + kolom KPI
-                      cluster=True : kolom time, cluster + kolom KPI
-
-ATURAN (sesuai rancangan)
-  tanpa list            : semua cell milik `site` (tabel cell_<period>)
-  list, cluster Off     : tabel cell_<period> di-join/filter ke list; site & band dari list
-  list, cluster On      : tabel cell_<period>_Cluster, hanya cluster `cluster_name` (site/band diabaikan)
-"""
 import re
 import zlib
 from datetime import timedelta

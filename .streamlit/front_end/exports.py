@@ -1,4 +1,3 @@
-"""Export data (CSV/ZIP) dan PPT."""
 import io
 import zipfile
 
@@ -6,11 +5,10 @@ import pandas as pd
 
 from charts import COLORS, panels, short_name
 
-MAX_CSV_MB = 300  # di atas ini, data dikirim sebagai ZIP
+MAX_CSV_MB = 300  
 
 
 def data_download(data, fname):
-    """Kembalikan (payload, nama_file, mime, label) untuk st.download_button."""
     csv_bytes = data.to_csv(index=False).encode("utf-8")
     if len(csv_bytes) > MAX_CSV_MB * 1024 * 1024:
         zbuf = io.BytesIO()
@@ -21,7 +19,6 @@ def data_download(data, fname):
 
 
 def build_ppt(data, selected, modes, caption):
-    """PPT 16:9: slide judul + slide per KPI (maks. 3 grafik per slide, bisa diedit)."""
     from pptx import Presentation
     from pptx.chart.data import CategoryChartData
     from pptx.dml.color import RGBColor

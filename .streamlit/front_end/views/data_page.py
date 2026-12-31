@@ -1,6 +1,4 @@
-"""Halaman Data: tabel data mentah per jam."""
 import streamlit as st
-
 import services
 from exports import data_download
 from ui.layout import site_picker

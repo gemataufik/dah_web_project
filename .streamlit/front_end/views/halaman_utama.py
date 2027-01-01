@@ -110,7 +110,7 @@ with export_box:
             st.error(str(e))
         except Exception as e:
             bar.empty()
-            st.error(f"Gagal mengambil data BigQuery: {e}")
+            st.error(f"Gagal Mengambil Data Dari Database: {e}")
         else:
             bar.empty()
             if n_rows == 0:
@@ -150,6 +150,8 @@ if data.empty:
 
 if cluster:
     scope = f"Cluster {', '.join(cluster_name)}" if cluster_name else f"Semua cluster · {data['cluster'].nunique()} cluster"
+elif site:
+    scope = f"Site {', '.join(site)} · {data['cell'].nunique()} cell"
 elif export_keys is not None:
     scope = f"List · {len(export_keys):,} cell"
 else:

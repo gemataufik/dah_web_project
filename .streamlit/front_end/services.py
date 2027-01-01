@@ -56,7 +56,7 @@ def load_data(region, signal, period, site, start, end, cell_list=None, cluster=
                          cluster_name)
 
 
-@st.cache_data(ttl=1000, show_spinner="Mengambil data grafik dari BigQuery...")
+@st.cache_data(ttl=1000, show_spinner="Mengambil data grafik dari Database...")
 def load_chart(region, period, start, end, sites=(), keys=None, cluster=False):
     return _bq.chart_payload(region, period, start, end, list(sites), keys, cluster)
 

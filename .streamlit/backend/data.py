@@ -1,4 +1,3 @@
-import re
 import zlib
 from datetime import timedelta
 
@@ -11,26 +10,11 @@ META = {"time", "site", "sector", "cell", "band", "cluster"}
 
 
 # ======================= FUNGSI PUBLIK =======================
-def read_list(file):
-    df = pd.read_csv(file, sep=None, engine="python", encoding="utf-8-sig", dtype=str)
-    df.columns = df.columns.str.strip().str.lower()
-    if not {"cell", "band"} <= set(df.columns):
-        raise ValueError("CSV harus punya kolom: cell, band")
-    if "site" not in df:
-        df["site"] = df["cell"].str.extract(r"^([A-Z]{3}\d{3})", expand=False).fillna("-")
-    if "cluster" not in df:
-        df["cluster"] = "CLUSTER"
-    df = df[["cell", "band", "site", "cluster"]].dropna().apply(lambda c: c.str.strip())
-    df["band"] = df["band"].str.upper()
-    return df.drop_duplicates("cell").reset_index(drop=True)
-
-
 def kpi_catalog(signal):
     return config.KPI_CATALOG.get(signal, {})
 
 
 def _as_list(x):
-    """None/kosong -> [] (artinya semua); string -> [string]; list/tuple -> list."""
     if x is None or x == "":
         return []
     return [x] if isinstance(x, str) else list(x)
@@ -51,13 +35,13 @@ def load_data(region, signal, period, site, start, end, cell_list=None, cluster=
         raise NotImplementedError("Data 2G belum tersedia")
     if cluster and cell_list is None:
         raise ValueError("Mode cluster membutuhkan list")
-    # --- GANTI BAGIAN INI dengan query BigQuery (pilih tabel dari config.TABLES) ---
+    
     picked_sites = _as_list(site)
     if cluster:
         sites = list(cell_list["site"].unique())
     elif picked_sites:
         sites = picked_sites
-    else:  # tanpa pilihan site (None) -> semua site di list, atau semua site di region
+    else:  
         sites = (list(cell_list["site"].unique()) if cell_list is not None
                  else config.SITES_BY_REGION.get(region, []))
     if not sites:
@@ -72,10 +56,10 @@ def load_data(region, signal, period, site, start, end, cell_list=None, cluster=
     if cluster:
         df = _sample_cluster(df, cell_list)
         picked_clusters = _as_list(cluster_name)
-        if picked_clusters:  # BigQuery: WHERE cluster IN UNNEST(@cluster_name)
+        if picked_clusters:  
             df = df[df["cluster"].isin(picked_clusters)]
     return df
-    # ------------------------------------------------------------------------------
+   
 
 
 # ======================= DATA CONTOH (hapus saat pakai BigQuery) =======================
@@ -83,7 +67,7 @@ _BAND_OF = {"E": "LTE2300", "F": "LTE1800", "L": "LTE2100", "R": "LTE900", "T": 
 _CELLS = {1: ["ME01", "MF01", "ML01", "MR01", "MT01", "MV01"],
           2: ["MT02", "VE02", "VL21", "VL22", "VL23", "VL24", "VR21", "VR22", "VR23"],
           3: ["ML03", "MR03", "MT03", "VE03"]}
-# nama KPI: (nilai dasar, mengikuti trafik?)
+
 _BASE = {"4G Payload (GB)": (4, True), "Avg User Number": (1.5, True),
          "RRC Setup SR (%)": (99.5, False), "ERAB Setup SR (%)": (99.3, False),
          "Service Drop Rate (%)": (0.3, False), "Intra Freq HO SR (%)": (98.5, False),

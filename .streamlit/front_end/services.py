@@ -1,12 +1,12 @@
 import sys
 from pathlib import Path
+from datetime import date, timedelta
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:  
     sys.path.insert(0, str(ROOT))
 
 import streamlit as st  
-
 from backend import auth as _auth  
 from backend import bq as _bq  
 from backend import config  
@@ -21,29 +21,10 @@ users_file = _auth.secrets_path
 kpi_catalog, get_filters = _be.kpi_catalog, _be.get_filters
 
 
-def read_list(file, quiet=False):
+def read_join_keys(file, system):
     try:
         file.seek(0)
-        return _be.read_list(file)
-    except Exception as e:
-        if not quiet:
-            st.error(f"CSV tidak terbaca: {e}")
-        return None
-
-
-def read_join_keys(file):
-    try:
-        file.seek(0)
-        return _bq.read_join_keys(file)
-    except Exception as e:
-        st.error(f"Base On List tidak terbaca: {e}")
-        return None
-
-
-def read_list_sites(file):
-    try:
-        file.seek(0)
-        return _bq.read_list_sites(file)
+        return _bq.read_join_keys(file, system)
     except Exception as e:
         st.error(f"Base On List tidak terbaca: {e}")
         return None
@@ -97,3 +78,25 @@ def login(user):
 
 def logout():
     st.session_state.pop("user", None)
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _partition_range(signal, region, period):
+    return _bq.partition_range(signal, region, period)
+
+
+def default_dates(signal, region, period):
+    try:
+        first, last = _partition_range(signal, region, period)
+    except Exception:
+        first, last = None, None
+    if last is None:  
+        last = date.today() - timedelta(days=1)
+    start = last 
+    if first:
+        start = max(start, first)
+    return start, last
+
+@st.cache_data(ttl=3600, show_spinner="Mengambil data grafik 2G dari BigQuery...")
+def load_chart_2g(region, period, start, end, sites=(), keys=None, cluster=False):
+    from backend import bq_2g
+    return bq_2g.chart_2g(region, period, start, end, list(sites), keys, cluster)

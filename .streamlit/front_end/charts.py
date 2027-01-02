@@ -11,7 +11,6 @@ def short_name(name):
 
 
 def panels(data):
-    """[(judul, sub-data, kolom seri)]: per cluster jika mode cluster, selain itu per Sector."""
     if "cluster" in data.columns:
         return [(c, g, "cluster") for c, g in data.groupby("cluster")]
     return [(f"Sector {s}", g, "cell") for s, g in data.groupby("sector")]
@@ -19,7 +18,8 @@ def panels(data):
 
 def make_chart(df, kpi, mode, by="cell"):
     if df[by].nunique() > 30:  
-        how = "sum" if kpi in ("4G Payload (GB)", "Avg User Number") else "mean"
+        how = "sum" if kpi in ("4G Payload (GB)", "Avg User Number", "2G Payload (GB)", "TCH Traffic",
+                               "SDCCH Traffic", "Total TCH Drop", "TCH Block", "SDCCH Block") else "mean"
         label = "Total" if how == "sum" else "Rata-rata"
         df = df.groupby("time", as_index=False)[kpi].agg(how).assign(**{by: label})
     fig = go.Figure()

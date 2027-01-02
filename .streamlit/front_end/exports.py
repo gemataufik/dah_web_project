@@ -1,8 +1,6 @@
 import io
 import zipfile
-
 import pandas as pd
-
 from charts import COLORS, panels, short_name
 
 MAX_CSV_MB = 300  

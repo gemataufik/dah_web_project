@@ -1,16 +1,15 @@
-"""Konfigurasi backend. Ubah sesuai kondisi sebenarnya."""
 SIGNALS = ["2G", "4G"]
 PERIODS = ["Hourly", "Daily", "BH"]
 REGIONS = ["JABO_1", "JABO_2", "JABO_3"]
 
-# Site per region (dipakai saat user TIDAK upload list). Nanti ambil dari BigQuery.
+
 SITES_BY_REGION = {
     "JABO_1": ["BDB001"],
     "JABO_2": ["CONTOH002"],
     "JABO_3": ["CONTOH003"],
 }
 
-# Daftar KPI per signal (sama, ada/tidak ada list). Signal 2G belum ada.
+
 KPI_CATALOG = {
     "4G": {
         "Productivity": ["4G Payload (GB)", "Avg User Number"],
@@ -22,17 +21,24 @@ KPI_CATALOG = {
         "Throughput": ["User DL Throughput (Mbps)", "User UL Throughput (Mbps)"],
         "MIMO": ["Rank2 Rate (%)", "Rank4 Rate (%)"],
     },
-    "2G": {},
+    "2G": {
+        "Traffic": ["2G Payload (GB)", "SDCCH Traffic", "TCH Traffic"],
+        "Accessibility": ["TCH Block", "SDCCH Block", "TBF Completion SR (%)", "SDSR (%)",
+        "DL TBF Establish SR (%)", "UL TBF Establish SR (%)"],
+        "Retainability": ["Total TCH Drop"],
+        "Mobility": ["HOSR (%)"],
+        "Availability": ["TCH Availability (%)"],
+    },
 }
 
-# ===================== BigQuery (tahap 1: Signal 4G, Region, Period, Range date, Export Data) =====================
-BQ_KEY_PATH = r"C:\gema\dash_web\.streamlit\backend\my-web-517310-dea1f653dce9.json"  # jangan dibagikan / jangan di-upload ke git
+# ===================== BigQuery  =====================
+BQ_KEY_PATH = r"C:\gema\dash_web\.streamlit\backend\my-web-517310-dea1f653dce9.json" 
 BQ_PROJECT_ID = "my-web-517310"
 BQ_DATASETS = {"4G": "jabo_4G", "2G": "jabo_2G"}  # 2G menyusul
 
-# Nama tabel = {periode}_{signal}_server_{n}_FIX, contoh: hourly_4G_server_1_FIX
+
 BQ_PERIOD_PREFIX = {"Hourly": "hourly", "Daily": "daily", "BH": "bh"}
-BQ_REGION_SERVER = {"JABO_1": 1, "JABO_2": 2, "JABO_3": 3}  # region -> nomor server (ASUMSI, sesuaikan bila beda)
+BQ_REGION_SERVER = {"JABO_1": 1, "JABO_2": 2, "JABO_3": 3}  
 BQ_TABLE_TEMPLATE = "{prefix}_{signal}_server_{server}_FIX"
 
 BQ_DATE_COLUMN = "day"  # kolom tanggal di semua tabel (None = deteksi otomatis)

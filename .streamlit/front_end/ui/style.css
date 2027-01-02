@@ -15,7 +15,7 @@ h3 {font-size: 1.9rem !important; font-weight: 800 !important; letter-spacing: -
 .st-key-topnav .brand {display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.1rem; letter-spacing: -.02em; white-space: nowrap; transform: translateY(-4px);}
 .st-key-topnav .brand img {display: block; height: 32px; width: 32px;}
 .st-key-topnav [data-testid="stMarkdownContainer"]:has(.brand) p {margin: 0 !important; line-height: 1;}
-.st-key-topnav {z-index: 1000000;} /* ← BARU: pastikan navbar di atas header sehingga hover terbaca */
+.st-key-topnav {z-index: 1000000;} 
 
 /* Posisi menu dekat Logout */
 .st-key-topnav {
@@ -71,7 +71,7 @@ section[data-testid="stSidebar"][data-collapsed="false"] {min-width: 280px !impo
 [data-testid="stExpandSidebarButton"] {position: fixed; top: 72px; left: 12px; z-index: 999993; pointer-events: auto;
   width: 2.4rem; height: 2.4rem; background: #141824; border: 2px solid #fff; border-radius: 8px;}
 [data-testid="stSidebarCollapseButton"] *, [data-testid="stExpandSidebarButton"] * {color: #fff !important; fill: #fff !important; stroke: #fff !important;}
-section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p, .side-label {color: #737a8f; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;}
+section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p, .side-label {color: #e0e2ea; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;}
 .side-label {margin: 6px 0 4px;}
 section[data-testid="stSidebar"] [data-baseweb="select"] > div, section[data-testid="stSidebar"] [data-baseweb="input"] {background-color: #141824; border-color: rgba(255,255,255,.07); border-radius: 10px;}
 section[data-testid="stSidebar"] [data-baseweb="input"] input {background: transparent;}
@@ -108,12 +108,9 @@ section[data-testid="stSidebar"] [role="radiogroup"] label > div {justify-conten
 [class*="st-key-mode_"] [role="radiogroup"] label {flex: 0 0 auto; border: 1px solid rgba(255,255,255,.08); padding: 4px 14px;}
 [class*="st-key-mode_"] [role="radiogroup"] label:has(input:checked) {border-color: transparent;}
 
-
-
 /* ===== Halaman login ===== */
 .st-key-loginbox {max-width: 420px; margin: 8vh auto 0; background: rgba(198, 200, 205, 0.85); border: 1px solid rgba(255,255,255,.07); border-radius: 20px; padding: 28px;}
 .st-key-loginbox h3 {padding-left: 0 !important;}
-
 
 .stApp:has(.st-key-loginbox) {
   background:
@@ -159,7 +156,6 @@ section[data-testid="stSidebar"] [data-testid="stDateInputField"]:hover {border-
 
 /* daftar pilihan yang terbuka (muncul di luar sidebar) */
 [data-testid="stSelectboxVirtualDropdown"], [data-testid="stSelectboxVirtualDropdown"] ul {background: #141824 !important; border: 1px solid rgba(255,255,255,.09); border-radius: 10px;}
-[data-testid="stSelectboxVirtualDropdown"] *, [data-testid="stSelectboxVirtualDropdown"] li {color: #eef0f6 !important;}
 [data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover, [data-testid="stSelectboxVirtualDropdown"] li:hover, [data-testid="stSelectboxVirtualDropdown"] [aria-selected="true"] {background: rgba(109,106,252,.25) !important;}
 
 /* kalender tanggal */
@@ -192,10 +188,6 @@ section[data-testid="stSidebar"] .st-key-mode_row [data-testid="stCheckbox"] {ma
 /* Jangan redupkan halaman selagi Streamlit menjalankan ulang script */
 [data-stale="true"] {opacity: 1 !important; transition: none !important;}
 
-/* Tombol Terapkan (pilihan Site) */
-section[data-testid="stSidebar"] [data-testid="stFormSubmitButton"] button {background: rgba(109,106,252,.35) !important; border: 1px solid rgba(109,106,252,.85) !important; border-radius: 10px;}
-section[data-testid="stSidebar"] [data-testid="stFormSubmitButton"] button * {color: #fff !important; font-weight: 600;}
-
 /* ===== Teks dropdown Site, Cluster, KPI: putih ===== */
 [data-testid="stMultiSelectDropdown"] {background: #141824 !important; border: 1px solid rgba(255,255,255,.12) !important; border-radius: 10px;}
 [data-testid="stMultiSelectDropdown"] * {color: #fff !important;}
@@ -204,3 +196,14 @@ section[data-testid="stSidebar"] [data-testid="stFormSubmitButton"] button * {co
 /* tulisan petunjuk dan pilihan yang sudah dipilih di dalam kotak */
 section[data-testid="stSidebar"] [data-testid="stMultiSelect"] input::placeholder {color: #a39b9b !important; opacity: .99 !important;}
 section[data-testid="stSidebar"] [data-testid="stMultiSelectTagsContainer"] * {color: #fffcfc !important;}
+
+/* ===== Site (selectbox): warna disamakan dengan Cluster ===== */
+[data-testid="stSelectboxVirtualDropdown"] * {color: #fff !important;}
+[data-testid="stSelectboxVirtualDropdown"], [data-testid="stSelectboxVirtualDropdown"] [role="listbox"], [data-testid="stSelectboxVirtualDropdown"] [role="option"] {background-color: #141824 !important;}
+[data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover, [data-testid="stSelectboxVirtualDropdown"] [role="option"][data-focused] {background-color: #3a3f7a !important;}
+/* teks di dalam kotak: pilihan terisi dan tulisan petunjuk */
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] input {color: #fffcfc !important;}
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] input::placeholder {color: #a39b9b !important; opacity: .99 !important;}
+
+/* Teks progress saat Export Data di sidebar: putih */
+section[data-testid="stSidebar"] [data-testid="stProgress"] * {color: #fff !important;}

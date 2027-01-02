@@ -3,7 +3,6 @@ from pathlib import Path
 import time
 from backend import config
 import tempfile
-import time
 import pandas as pd
 from google.cloud import bigquery
 from datetime import datetime
@@ -103,16 +102,21 @@ def _norm_value(v):
     return v[:-2] if re.fullmatch(r"\d+\.0", v) else v  
 
 
-def read_join_keys(file):
-    
+def read_join_keys(file, system="4G"):
+    if hasattr(file, "seek"):
+        file.seek(0)
     df = pd.read_csv(file, sep=None, engine="python", encoding="utf-8-sig", dtype=str)
     cols = {_norm_header(c): c for c in df.columns}
-    missing = [name for name, key in (("EnodeBID", "enodebid"), ("Cell ID", "cellid")) if key not in cols]
+    first = ("Cellname", "cellname") if system == "2G" else ("EnodeBID", "enodebid")
+    need = (first, ("Cell ID", "cellid"))
+    missing = [name for name, key in need if key not in cols]
     if missing:
         raise ValueError(f"CSV harus punya kolom {' dan '.join(missing)}. "
                          f"Kolom yang terbaca: {', '.join(map(str, df.columns))}")
-    has_cluster = "cluster" in cols  
-    pick = [cols["enodebid"], cols["cellid"]] + ([cols["cluster"]] if has_cluster else [])
+    if "system" in cols:  # file berisi campuran 2G dan 4G
+        df = df[df[cols["system"]].fillna("").str.strip().str.upper() == system]
+    has_cluster = "cluster" in cols
+    pick = [cols[key] for _, key in need] + ([cols["cluster"]] if has_cluster else [])
     out = df[pick].dropna(subset=pick[:2]).copy()
     out.columns = ["enodeb_id", "local_cell_id"] + (["cluster"] if has_cluster else [])
     for k in ("enodeb_id", "local_cell_id"):
@@ -120,45 +124,33 @@ def read_join_keys(file):
     if has_cluster:
         out["cluster"] = out["cluster"].fillna("").astype(str).str.strip()
     out = out[(out[["enodeb_id", "local_cell_id"]] != "").all(axis=1)]
-    out = out.drop_duplicates(["enodeb_id", "local_cell_id"]).reset_index(drop=True)
+    out = out.drop_duplicates().reset_index(drop=True)  # 1 cell boleh masuk beberapa cluster
     if out.empty:
-        raise ValueError("Tidak ada baris valid pada kolom EnodeBID dan Cell ID.")
+        raise ValueError(f"Tidak ada baris {system} yang valid pada list.")
     if len(out) > _MAX_LIST_KEYS:
-        raise ValueError(f"List terlalu besar: {len(out):,} cell (batas {_MAX_LIST_KEYS:,}).")
+        raise ValueError(f"List terlalu besar: {len(out):,} baris (batas {_MAX_LIST_KEYS:,}).")
     return out
 
 
-def read_list_sites(file):
-    df = pd.read_csv(file, sep=None, engine="python", encoding="utf-8-sig", dtype=str)
-    cols = {_norm_header(c): c for c in df.columns}
-    if "siteid" not in cols:
-        return None
-    values = df[cols["siteid"]].dropna().str.strip()
-    return sorted(values[values != ""].unique())
-
-
 def _key_strings(keys):
-    """DataFrame (enodeb_id, local_cell_id) -> list 'enodeb_id|local_cell_id'; None jika tanpa list."""
     if keys is None:
         return None
     return (keys["enodeb_id"] + _KEY_SEP + keys["local_cell_id"]).tolist()
 
 
 def _cluster_values(keys, period):
-    """Daftar cluster searah dengan _key_strings(keys). Hanya period Hourly & bila list punya kolom Cluster."""
     if keys is None or period != "Hourly" or "cluster" not in keys.columns:
         return None
     return keys["cluster"].tolist()
 
 
 def _select_list(table, with_cluster):
-    """Daftar kolom SELECT sesuai urutan tabel. Bila with_cluster, kolom Cluster disisipkan SETELAH local_cell_id."""
     names = [f.name for f in table.schema if f.name not in _EXCLUDE_COLUMNS]
     label = "Cluster_list" if any(n.lower() == "cluster" for n in names) else "Cluster"  
     parts = []
     for n in names:
         parts.append(f"t.`{n}`")
-        if with_cluster and n == "local_cell_id":
+        if with_cluster and n in ("local_cell_id", "cell_index"):
             parts.append(f"@clusters[OFFSET(i)] AS `{label}`")
     if with_cluster and not any(p.startswith("@clusters") for p in parts):
         parts.append(f"@clusters[OFFSET(i)] AS `{label}`")  
@@ -166,11 +158,11 @@ def _select_list(table, with_cluster):
 
 
 def _from_where(table_id, where, with_list, with_offset=False, with_sites=False):
-    """FROM ... [INNER JOIN list] WHERE tanggal. Join pada (enodeb_id, local_cell_id) = (EnodeBID, Cell ID)."""
-    offset = " WITH OFFSET AS i" if with_offset else ""  # posisi baris list -> cluster yang sama
-    join = (f" JOIN UNNEST(@keys) AS k{offset} ON CONCAT(TRIM(t.enodeb_id), '{_KEY_SEP}', TRIM(t.local_cell_id)) = k"
+    offset = " WITH OFFSET AS i" if with_offset else "" 
+    left = ("t.cellname", "t.cell_index") if "_2G_" in table_id else ("t.enodeb_id", "t.local_cell_id")
+    join = (f" JOIN UNNEST(@keys) AS k{offset} ON CONCAT(TRIM({left[0]}), '{_KEY_SEP}', TRIM({left[1]})) = k"
             if with_list else "")
-    if with_sites:  # hanya site yang dipilih user
+    if with_sites:  
         where = f"{where} AND t.`site_id` IN UNNEST(@sites)"
     return f"FROM `{table_id}` AS t{join} WHERE {where}"
 
@@ -189,7 +181,6 @@ def _job_config(start, end, key_strings=None, clusters=None, sites=None):
 
 
 def _target(signal, region, period):
-    """(client, table_id, klausa WHERE tanggal, tabel) untuk satu tabel."""
     c = client()
     table_id = full_table_id(signal, region, period)
     table = c.get_table(table_id)
@@ -198,7 +189,6 @@ def _target(signal, region, period):
 
 
 def count_rows(signal, region, period, start, end, keys=None, sites=None):
-    """Jumlah baris pada rentang tanggal (cadangan; jumlah baris biasanya diambil dari hasil query utama)."""
     c, table_id, where, _ = _target(signal, region, period)
     ks = _key_strings(keys)
     sql = f"SELECT COUNT(*) AS n {_from_where(table_id, where, ks is not None, with_sites=bool(sites))}"
@@ -340,7 +330,6 @@ def _write_csv(rows, f, total, progress, storage, per_file=None, new_file=None):
 
 
 def _export_once(rows, out_path, as_zip, n, progress, storage, tm):
-    """Tulis satu kali ke out_path (CSV biasa, atau ZIP yang dikompres sambil menulis)."""
     if as_zip:
         per_file = config.BQ_CSV_ROWS_PER_FILE
         split = n > per_file
@@ -477,13 +466,10 @@ def chart_payload(region, period, start, end, sites=None, keys=None, cluster_mod
         sql = (f"{head}SELECT {time_col} AS time, {site_col} AS site, {sector} AS sector, {series} AS cell, "
                f"{payload}, {total} AS total_site {base}{extra} GROUP BY {group} ORDER BY {group}")
    
-    t0 = time.perf_counter()
     job = c.query(sql, job_config=_job_config(start, end, ks, clusters, sites))
     rows = job.result()
-    t1 = time.perf_counter()
     df = rows.to_dataframe(bqstorage_client=None, create_bqstorage_client=False)
 
-    if "sector" in df.columns:  # tampilan selalu 3 sector: 4/7 -> 1, 5/8 -> 2, 6/9 -> 3
-        df["sector"] = df["sector"].replace({"4": "1", "5": "2", "6": "3", "7": "1", "8": "2", "9": "3"})
+    if "sector" in df.columns:  
         df = df[df["sector"].isin(["1", "2", "3"])]
     return df.rename(columns={f"k{i}": name for i, name in enumerate(CHART_KPIS)})
